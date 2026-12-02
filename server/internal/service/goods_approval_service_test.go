@@ -366,6 +366,24 @@ func TestApprovedScheduledGoodsUseSaleTimeForPurchaseLimit(t *testing.T) {
 	}
 }
 
+func TestAdminWhoIsAlsoTeamLeaderCanSubmitGoodsDirectly(t *testing.T) {
+	f := newGoodsApprovalFixture(t)
+	if err := f.db.Create(&model.AdminMember{
+		AgencyID: f.agency.ID,
+		UserID:   f.leader.ID,
+		Status:   model.MemberStatusNormal,
+	}).Error; err != nil {
+		t.Fatalf("grant admin role to team leader: %v", err)
+	}
+	request, err := f.service.Submit(context.Background(), f.leader.ID, validStaffGoodsInput(f.groupA.ID, "admin_leader_create_01"))
+	if err != nil {
+		t.Fatalf("admin+team_leader submit goods failed: %v", err)
+	}
+	if request.RequestStatus != model.ApprovalStatusApproved || request.GoodsID == 0 {
+		t.Fatalf("admin+team_leader request was not applied directly: %+v", request)
+	}
+}
+
 func assertGoodsApprovalErrorCode(t *testing.T, err error, code string) {
 	t.Helper()
 	var appErr *xerr.Error

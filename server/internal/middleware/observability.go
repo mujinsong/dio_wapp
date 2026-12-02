@@ -4,10 +4,14 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 	"time"
+
+	"dio_wapp/server/internal/response"
+	"dio_wapp/server/internal/xerr"
 
 	"github.com/cloudwego/hertz/pkg/app"
 )
@@ -45,13 +49,27 @@ func RequestObservability(logger *slog.Logger) app.HandlerFunc {
 		} else if status >= 400 {
 			level = slog.LevelWarn
 		}
-		logger.LogAttrs(ctx, level, "http_request",
+		attrs := []slog.Attr{
 			slog.String("request_id", requestID),
 			slog.String("method", string(c.Method())),
 			slog.String("path", path),
 			slog.Int("status", status),
 			slog.Int64("duration_ms", time.Since(startedAt).Milliseconds()),
-		)
+		}
+		if rawErr, exists := c.Get(response.ErrorKey); exists {
+			if respErr, ok := rawErr.(error); ok && respErr != nil {
+				var appErr *xerr.Error
+				if errors.As(respErr, &appErr) {
+					attrs = append(attrs, slog.String("error_code", appErr.Code))
+					if appErr.Err != nil || status >= 500 {
+						attrs = append(attrs, slog.String("error", respErr.Error()))
+					}
+				} else {
+					attrs = append(attrs, slog.String("error", respErr.Error()))
+				}
+			}
+		}
+		logger.LogAttrs(ctx, level, "http_request", attrs...)
 	}
 }
 

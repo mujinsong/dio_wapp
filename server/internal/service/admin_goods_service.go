@@ -115,6 +115,15 @@ func (s *AdminGoodsService) CreateGroup(ctx context.Context, operatorID uint64, 
 		if !isAdmin {
 			return xerr.New(403, "admin_agency_forbidden", "admin no longer has permission for this agency")
 		}
+		var dupCount int64
+		if err := tx.Model(&model.IdolGroup{}).
+			Where("agency_id = ? AND name = ?", group.AgencyID, group.Name).
+			Count(&dupCount).Error; err != nil {
+			return err
+		}
+		if dupCount > 0 {
+			return xerr.New(409, "group_name_exists", "group name already exists in agency")
+		}
 		return tx.Create(&group).Error
 	}); err != nil {
 		return AdminGroupDTO{}, err
@@ -160,6 +169,15 @@ func (s *AdminGoodsService) UpdateGroup(ctx context.Context, operatorID uint64, 
 		}
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&group, group.ID).Error; err != nil {
 			return err
+		}
+		var dupCount int64
+		if err := tx.Model(&model.IdolGroup{}).
+			Where("agency_id = ? AND name = ? AND id <> ?", group.AgencyID, updates["name"], group.ID).
+			Count(&dupCount).Error; err != nil {
+			return err
+		}
+		if dupCount > 0 {
+			return xerr.New(409, "group_name_exists", "group name already exists in agency")
 		}
 		return tx.Model(&group).Updates(updates).Error
 	}); err != nil {
@@ -275,8 +293,25 @@ func (s *AdminGoodsService) CreateGoods(ctx context.Context, operatorID uint64, 
 	if err != nil {
 		return GoodsDTO{}, err
 	}
-	hashInput := input
-	hashInput.RequestID = ""
+	status := normalizeGoodsStatus(input.Status)
+	saleStartsAt := normalizeSaleStartsAt(status, input.SaleStartsAt)
+	hashInput := AdminGoodsInput{
+		AgencyID:             input.AgencyID,
+		GroupID:              input.GroupID,
+		Name:                 strings.TrimSpace(input.Name),
+		Description:          strings.TrimSpace(input.Description),
+		ImageURL:             strings.TrimSpace(input.ImageURL),
+		PricePoints:          input.PricePoints,
+		Stock:                input.Stock,
+		PurchaseLimitPerUser: input.PurchaseLimitPerUser,
+		PurchaseLimitHours:   input.PurchaseLimitHours,
+		Status:               status,
+		Sort:                 input.Sort,
+	}
+	if saleStartsAt != nil {
+		utc := saleStartsAt.UTC()
+		hashInput.SaleStartsAt = &utc
+	}
 	encoded, err := json.Marshal(hashInput)
 	if err != nil {
 		return GoodsDTO{}, err
@@ -286,8 +321,6 @@ func (s *AdminGoodsService) CreateGoods(ctx context.Context, operatorID uint64, 
 		return existing, err
 	}
 
-	status := normalizeGoodsStatus(input.Status)
-	saleStartsAt := normalizeSaleStartsAt(status, input.SaleStartsAt)
 	limitStartedAt := nextPurchaseLimitStart(nil, status, input.PurchaseLimitPerUser, input.PurchaseLimitHours, saleStartsAt, time.Now())
 	var result GoodsDTO
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -372,29 +405,16 @@ func (s *AdminGoodsService) UpdateGoods(ctx context.Context, operatorID uint64, 
 	if input.GroupID == 0 {
 		input.GroupID = goods.GroupID
 	}
+	if input.GroupID != goods.GroupID {
+		return GoodsDTO{}, xerr.New(400, "invalid_group", "goods cannot be moved to another group")
+	}
 	if err := s.validateInput(ctx, operatorID, input); err != nil {
 		return GoodsDTO{}, err
 	}
 
 	status := normalizeGoodsStatus(input.Status)
 	saleStartsAt := normalizeSaleStartsAt(status, input.SaleStartsAt)
-	limitStartedAt := nextPurchaseLimitStart(&goods, status, input.PurchaseLimitPerUser, input.PurchaseLimitHours, saleStartsAt, time.Now())
 
-	updates := map[string]any{
-		"agency_id":                 input.AgencyID,
-		"group_id":                  input.GroupID,
-		"name":                      strings.TrimSpace(input.Name),
-		"description":               strings.TrimSpace(input.Description),
-		"image_url":                 strings.TrimSpace(input.ImageURL),
-		"price_points":              input.PricePoints,
-		"stock":                     input.Stock,
-		"purchase_limit_per_user":   input.PurchaseLimitPerUser,
-		"purchase_limit_hours":      input.PurchaseLimitHours,
-		"purchase_limit_started_at": limitStartedAt,
-		"sale_starts_at":            saleStartsAt,
-		"status":                    status,
-		"sort":                      input.Sort,
-	}
 	var result GoodsDTO
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		isAdmin, err := activeAdminAgencyTx(tx, operatorID, goods.AgencyID)
@@ -414,6 +434,22 @@ func (s *AdminGoodsService) UpdateGoods(ctx context.Context, operatorID uint64, 
 		if !locked.UpdatedAt.Equal(*input.ExpectedUpdatedAt) {
 			return xerr.New(409, "goods_snapshot_changed", "goods changed while being edited")
 		}
+		limitStartedAt := nextPurchaseLimitStart(&locked, status, input.PurchaseLimitPerUser, input.PurchaseLimitHours, saleStartsAt, time.Now())
+		updates := map[string]any{
+			"agency_id":                 input.AgencyID,
+			"group_id":                  locked.GroupID,
+			"name":                      strings.TrimSpace(input.Name),
+			"description":               strings.TrimSpace(input.Description),
+			"image_url":                 strings.TrimSpace(input.ImageURL),
+			"price_points":              input.PricePoints,
+			"stock":                     input.Stock,
+			"purchase_limit_per_user":   input.PurchaseLimitPerUser,
+			"purchase_limit_hours":      input.PurchaseLimitHours,
+			"purchase_limit_started_at": limitStartedAt,
+			"sale_starts_at":            saleStartsAt,
+			"status":                    status,
+			"sort":                      input.Sort,
+		}
 		beforeStock := locked.Stock
 		if err := tx.Model(&locked).Updates(updates).Error; err != nil {
 			return err
@@ -421,7 +457,9 @@ func (s *AdminGoodsService) UpdateGoods(ctx context.Context, operatorID uint64, 
 		if err := recordStockMovement(tx, locked, beforeStock, input.Stock, model.StockMovementAdminAdjust, operatorID, locked.ID, "管理员调整商品库存"); err != nil {
 			return err
 		}
-		locked.Stock = input.Stock
+		if err := tx.First(&locked, locked.ID).Error; err != nil {
+			return err
+		}
 		loaded, loadErr := loadGoodsDTO(ctx, tx, locked)
 		if loadErr != nil {
 			return loadErr
@@ -517,7 +555,7 @@ func loadGoodsDTO(ctx context.Context, db *gorm.DB, goods model.Goods) (GoodsDTO
 
 func requireActiveGoodsGroupTx(tx *gorm.DB, groupID uint64, agencyID uint64) error {
 	var group model.IdolGroup
-	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+	err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
 		Where("id = ? AND agency_id = ? AND status = ?", groupID, agencyID, model.MemberStatusNormal).
 		First(&group).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -581,8 +619,12 @@ func (s *AdminGoodsService) validateGroupInput(ctx context.Context, operatorID u
 		return err
 	}
 	name := strings.TrimSpace(input.Name)
-	if name == "" {
-		return xerr.New(400, "invalid_group_name", "group name is required")
+	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 128 {
+		return xerr.New(400, "invalid_group_name", "group name is required and must not exceed 128 characters")
+	}
+	description := strings.TrimSpace(input.Description)
+	if !utf8.ValidString(description) || utf8.RuneCountInString(description) > 512 {
+		return xerr.New(400, "invalid_group_description", "group description must not exceed 512 characters")
 	}
 	status := normalizeGroupStatus(input.Status)
 	if status != model.MemberStatusNormal && status != model.MemberStatusDisabled {

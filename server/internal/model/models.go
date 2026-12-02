@@ -145,9 +145,9 @@ type PointLedger struct {
 	BeforePoints int64     `gorm:"not null;check:chk_point_ledgers_before,before_points >= 0 AND before_points <= 1000000000" json:"before_points"`
 	DeltaPoints  int64     `gorm:"not null;check:chk_point_ledgers_delta,delta_points >= -1000000000 AND delta_points <= 1000000000" json:"delta_points"`
 	AfterPoints  int64     `gorm:"not null;check:chk_point_ledgers_after,after_points >= 0 AND after_points <= 1000000000" json:"after_points"`
-	Type         string    `gorm:"size:32;not null;index" json:"type"`
+	Type         string    `gorm:"size:32;not null;index;index:idx_point_reference_type,priority:2" json:"type"`
 	OperatorID   uint64    `gorm:"not null;index" json:"operator_id"`
-	ReferenceID  uint64    `gorm:"not null;default:0;index" json:"reference_id"`
+	ReferenceID  uint64    `gorm:"not null;default:0;index;index:idx_point_reference_type,priority:1" json:"reference_id"`
 	Remark       string    `gorm:"size:512" json:"remark"`
 	CreatedAt    time.Time `json:"created_at"`
 }
@@ -237,9 +237,9 @@ type StockMovement struct {
 	BeforeStock int64     `gorm:"not null;check:chk_stock_movement_before,before_stock >= 0 AND before_stock <= 1000000000" json:"before_stock"`
 	DeltaStock  int64     `gorm:"not null;check:chk_stock_movement_delta,delta_stock >= -1000000000 AND delta_stock <= 1000000000" json:"delta_stock"`
 	AfterStock  int64     `gorm:"not null;check:chk_stock_movement_after,after_stock >= 0 AND after_stock <= 1000000000" json:"after_stock"`
-	Type        string    `gorm:"size:32;not null;index" json:"type"`
+	Type        string    `gorm:"size:32;not null;index;index:idx_stock_reference_type,priority:2" json:"type"`
 	OperatorID  uint64    `gorm:"not null;default:0;index" json:"operator_id"`
-	ReferenceID uint64    `gorm:"not null;default:0;index" json:"reference_id"`
+	ReferenceID uint64    `gorm:"not null;default:0;index;index:idx_stock_reference_type,priority:1" json:"reference_id"`
 	Remark      string    `gorm:"size:512" json:"remark"`
 	CreatedAt   time.Time `gorm:"index;index:idx_stock_agency_created,priority:2" json:"created_at"`
 }

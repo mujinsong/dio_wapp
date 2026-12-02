@@ -823,18 +823,13 @@ func (s *ShopService) exchangeGoodsTransaction(ctx context.Context, userID uint6
 			return err
 		}
 
+		orderDTO, err := s.loadOrderDTO(ctx, tx, user.ID, order.ID)
+		if err != nil {
+			return err
+		}
 		result = ExchangeResult{
-			AgencyID: goods.AgencyID,
-			Order: ExchangeOrderDTO{
-				ID:         order.ID,
-				OrderNo:    order.OrderNo,
-				GoodsID:    order.GoodsID,
-				GoodsName:  order.GoodsName,
-				PointsCost: order.PointsCost,
-				Status:     order.Status,
-				ExpiresAt:  order.ExpiresAt,
-				CreatedAt:  order.CreatedAt,
-			},
+			AgencyID:          goods.AgencyID,
+			Order:             orderDTO,
 			BeforePoints:      before,
 			AfterPoints:       after,
 			RemainingStock:    afterStock,
@@ -955,8 +950,13 @@ func ensureIdolGroup(tx *gorm.DB, agencyID uint64, name string) (model.IdolGroup
 		Status:   model.MemberStatusNormal,
 		Remark:   "created for local demo shop",
 	}
-	if err := tx.Create(&group).Error; err != nil {
+	if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&group).Error; err != nil {
 		return model.IdolGroup{}, err
+	}
+	if group.ID == 0 {
+		if err := tx.Where("agency_id = ? AND name = ?", agencyID, name).First(&group).Error; err != nil {
+			return model.IdolGroup{}, err
+		}
 	}
 	return group, nil
 }

@@ -20,10 +20,13 @@ return 0
 
 var rateLimitScript = redis.NewScript(`
 local count = redis.call("INCR", KEYS[1])
-if count == 1 then
+if count == 1 or redis.call("PTTL", KEYS[1]) < 0 then
   redis.call("PEXPIRE", KEYS[1], ARGV[2])
 end
-return count <= tonumber(ARGV[1])
+if count <= tonumber(ARGV[1]) then
+  return 1
+end
+return 0
 `)
 
 type Locker struct {
@@ -50,11 +53,11 @@ func (l *Locker) Close() error {
 }
 
 func (l *Locker) AllowRate(ctx context.Context, key string, limit int, window time.Duration) (bool, error) {
-	result, err := rateLimitScript.Run(ctx, l.client, []string{key}, limit, window.Milliseconds()).Bool()
+	result, err := rateLimitScript.Run(ctx, l.client, []string{key}, limit, window.Milliseconds()).Int64()
 	if err != nil {
 		return false, err
 	}
-	return result, nil
+	return result == 1, nil
 }
 
 func (l *Locker) Acquire(ctx context.Context, key string, ttl time.Duration, wait time.Duration) (func(context.Context) error, bool, error) {

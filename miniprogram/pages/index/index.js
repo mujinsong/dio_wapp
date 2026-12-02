@@ -1,11 +1,21 @@
 const auth = require('../../utils/auth')
 
+function greetingByHour(date = new Date()) {
+  const hour = date.getHours()
+  if (hour < 6) return '凌晨好'
+  if (hour < 12) return '上午好'
+  if (hour < 14) return '中午好'
+  if (hour < 18) return '下午好'
+  return '晚上好'
+}
+
 function presentUser(user) {
   if (!user) {
     return null
   }
 
   return Object.assign({}, user, {
+    greeting: greetingByHour(),
     avatar_text: (user.nickname || 'D').slice(0, 1).toUpperCase(),
     nickname_display: user.nickname || '微信用户',
     member_no: user.id || '-',

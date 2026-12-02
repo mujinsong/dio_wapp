@@ -39,6 +39,7 @@
         <view class="operation-meta">{{item.time_text}} · {{item.group_name}} · {{item.payment_text}}</view>
         <view class="operation-meta">{{item.user_text}} · {{item.staff_text}}</view>
         <view wx:if="{{item.sale_no}}" class="operation-code">{{item.sale_no}}</view>
+        <view wx:if="{{item.correction_text}}" class="operation-note">冲正：{{item.correction_text}}</view>
         <view wx:if="{{item.review_remark}}" class="operation-note">审核：{{item.review_remark}}</view>
         <view class="operation-amount"><text>{{item.amount_text}}</text><text>+{{item.points}} PTS</text></view>
       </block>

@@ -26,6 +26,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("open database: %v", err)
 	}
+	if sqlDB, err := gormDB.DB(); err == nil {
+		defer sqlDB.Close()
+	}
 
 	if err := migration.Run(context.Background(), gormDB); err != nil {
 		log.Fatalf("database migration: %v", err)

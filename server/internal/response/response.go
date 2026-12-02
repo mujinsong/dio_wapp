@@ -22,7 +22,12 @@ func Error(c *app.RequestContext, status int, code string, message string) {
 	c.JSON(status, map[string]any{"error": errorPayload})
 }
 
+const ErrorKey = "response_error"
+
 func FromError(c *app.RequestContext, err error) {
+	if err != nil {
+		c.Set(ErrorKey, err)
+	}
 	var appErr *xerr.Error
 	if errors.As(err, &appErr) {
 		Error(c, appErr.Status, appErr.Code, appErr.Message)

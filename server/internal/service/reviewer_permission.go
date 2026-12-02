@@ -11,21 +11,21 @@ import (
 
 func activeAdminAgencyTx(tx *gorm.DB, userID uint64, agencyID uint64) (bool, error) {
 	var user model.User
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "status").First(&user, userID).Error; err != nil {
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "status").First(&user, userID).Error; err != nil {
 		return false, err
 	}
 	if user.Status != model.UserStatusNormal {
 		return false, nil
 	}
 	var agency model.Agency
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "status").First(&agency, agencyID).Error; err != nil {
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "status").First(&agency, agencyID).Error; err != nil {
 		return false, err
 	}
 	if agency.Status != model.MemberStatusNormal {
 		return false, nil
 	}
 	var admin model.AdminMember
-	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+	err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
 		Where("user_id = ? AND agency_id = ?", userID, agencyID).First(&admin).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, nil
@@ -38,7 +38,7 @@ func activeAdminAgencyTx(tx *gorm.DB, userID uint64, agencyID uint64) (bool, err
 
 func activeReviewerRoleTx(tx *gorm.DB, userID uint64, agencyID uint64, groupID uint64) (bool, bool, error) {
 	var user model.User
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "status").First(&user, userID).Error; err != nil {
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "status").First(&user, userID).Error; err != nil {
 		return false, false, err
 	}
 	if user.Status != model.UserStatusNormal {
@@ -46,14 +46,14 @@ func activeReviewerRoleTx(tx *gorm.DB, userID uint64, agencyID uint64, groupID u
 	}
 
 	var agency model.Agency
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "status").First(&agency, agencyID).Error; err != nil {
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "status").First(&agency, agencyID).Error; err != nil {
 		return false, false, err
 	}
 	if agency.Status != model.MemberStatusNormal {
 		return false, false, nil
 	}
 	var group model.IdolGroup
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "agency_id", "status").First(&group, groupID).Error; err != nil {
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "agency_id", "status").First(&group, groupID).Error; err != nil {
 		return false, false, err
 	}
 	if group.AgencyID != agencyID || group.Status != model.MemberStatusNormal {
@@ -61,23 +61,19 @@ func activeReviewerRoleTx(tx *gorm.DB, userID uint64, agencyID uint64, groupID u
 	}
 
 	var admin model.AdminMember
-	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+	err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
 		Where("user_id = ? AND agency_id = ?", userID, agencyID).First(&admin).Error
-	if err == nil && admin.Status == model.MemberStatusNormal {
-		return true, false, nil
-	}
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, false, err
 	}
+	isAdmin := err == nil && admin.Status == model.MemberStatusNormal
 
 	var member model.StaffMember
-	err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+	err = tx.Clauses(clause.Locking{Strength: "SHARE"}).
 		Where("user_id = ? AND agency_id = ? AND group_id = ?", userID, agencyID, groupID).First(&member).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return false, false, nil
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, false, err
 	}
-	return false, member.Status == model.MemberStatusNormal && member.Role == model.StaffRoleTeamLeader, nil
+	isLeader := err == nil && member.Status == model.MemberStatusNormal && member.Role == model.StaffRoleTeamLeader
+	return isAdmin, isLeader, nil
 }

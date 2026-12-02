@@ -21,6 +21,7 @@ const approvalFilterOptions = [
 function emptyGoodsForm() {
   return Object.assign({
     id: 0,
+    group_id: 0,
     name: '',
     description: '',
     image_url: '',
@@ -214,6 +215,7 @@ Page({
   },
 
   loadAgencyData(agencyId) {
+    const approvalVersion = this._approvalVersion = (this._approvalVersion || 0) + 1
     this.setData({ loading: true, error: '' })
     return Promise.all([
       adminGoods.listGroups(agencyId),
@@ -222,14 +224,19 @@ Page({
     ])
       .then(([groups, goods, approvalPage]) => {
         this.setGroups(groups)
-        const presentedApprovals = presentApprovalRequests(approvalPage.items || [])
-        this.setData(Object.assign({
+        const update = {
           goods: presentGoods(goods),
-          hasGoods: goods.length > 0,
-          approvalCursor: approvalPage.next_cursor || 0,
-          approvalHasMore: !!approvalPage.has_more,
-          approvalLoadingMore: false
-        }, approvalView(presentedApprovals, this.data.approvalFilter, approvalPage.counts)))
+          hasGoods: goods.length > 0
+        }
+        if (approvalVersion === this._approvalVersion) {
+          const presentedApprovals = presentApprovalRequests(approvalPage.items || [])
+          Object.assign(update, {
+            approvalCursor: approvalPage.next_cursor || 0,
+            approvalHasMore: !!approvalPage.has_more,
+            approvalLoadingMore: false
+          }, approvalView(presentedApprovals, this.data.approvalFilter, approvalPage.counts))
+        }
+        this.setData(update)
       })
       .catch(err => this.showError(err, '管理数据加载失败'))
       .finally(() => {
@@ -269,13 +276,24 @@ Page({
   },
 
   loadApprovalRequests(filter, reset) {
-    if (this.data.approvalLoadingMore) {
+    if (!reset && this.data.approvalLoadingMore) {
       return Promise.resolve()
     }
+    const version = this._approvalVersion = (this._approvalVersion || 0) + 1
     const cursor = reset ? 0 : this.data.approvalCursor
-    this.setData({ approvalLoadingMore: true, error: '' })
+    if (reset) {
+      this.setData(Object.assign({
+        approvalLoadingMore: true,
+        approvalCursor: 0,
+        approvalHasMore: false,
+        error: ''
+      }, approvalView([], filter, this.data.approvalCounts)))
+    } else {
+      this.setData({ approvalLoadingMore: true, error: '' })
+    }
     return adminGoods.listGoodsRequests(filter, cursor, 20)
       .then(page => {
+        if (version !== this._approvalVersion) return
         const incoming = presentApprovalRequests(page.items || [])
         const requests = reset ? incoming : this.data.allApprovalRequests.concat(incoming)
         this.setData(Object.assign({
@@ -283,8 +301,16 @@ Page({
           approvalHasMore: !!page.has_more
         }, approvalView(requests, filter, page.counts || this.data.approvalCounts)))
       })
-      .catch(err => this.showError(err, '商品审批记录加载失败'))
-      .finally(() => this.setData({ approvalLoadingMore: false }))
+      .catch(err => {
+        if (version === this._approvalVersion) {
+          this.showError(err, '商品审批记录加载失败')
+        }
+      })
+      .finally(() => {
+        if (version === this._approvalVersion) {
+          this.setData({ approvalLoadingMore: false })
+        }
+      })
   },
 
   loadMoreApprovalRequests() {
@@ -369,6 +395,9 @@ Page({
   },
 
   toggleGroup(event) {
+    if (this.data.groupSaving) {
+      return
+    }
     const id = Number(event.currentTarget.dataset.id)
     const group = this.data.groups.find(item => item.id === id)
     const agency = this.data.adminAgencies[this.data.agencyIndex]
@@ -384,9 +413,10 @@ Page({
       confirmText: disabling ? '停用' : '启用',
       confirmColor: disabling ? '#c04736' : '#207f79',
       success: res => {
-        if (!res.confirm) {
+        if (!res.confirm || this.data.groupSaving) {
           return
         }
+        this.setData({ groupSaving: true, error: '' })
         const action = disabling
           ? adminGoods.deleteGroup(group.id)
           : adminGoods.updateGroup(group.id, {
@@ -403,6 +433,7 @@ Page({
             return this.loadAgencyData(agency.agency_id)
           })
           .catch(err => this.showError(err, disabling ? '停用失败' : '启用失败'))
+          .finally(() => this.setData({ groupSaving: false }))
       }
     })
   },
@@ -456,7 +487,8 @@ Page({
     const agency = this.data.adminAgencies[this.data.agencyIndex]
     const group = this.data.productGroups[this.data.groupIndex]
     const form = this.data.form
-    if (!agency || !group) {
+    const targetGroupId = form.id ? form.group_id : (group ? group.id : 0)
+    if (!agency || !targetGroupId) {
       wx.showToast({ title: '请先新增并启用团体', icon: 'none' })
       return
     }
@@ -472,7 +504,7 @@ Page({
     }
     const payload = {
       agency_id: agency.agency_id,
-      group_id: group.id,
+      group_id: targetGroupId,
       name: form.name.trim(),
       description: form.description.trim(),
       image_url: form.image_url.trim(),
@@ -509,6 +541,10 @@ Page({
       wx.showToast({ title: '限购数量和时长需同时填写', icon: 'none' })
       return
     }
+    if (!Number.isInteger(payload.sort)) {
+      wx.showToast({ title: '请输入正确排序', icon: 'none' })
+      return
+    }
 
     let operation = null
     if (!form.id) {
@@ -543,22 +579,22 @@ Page({
     if (!item) {
       return
     }
-    let groupIndex = this.data.productGroups.findIndex(group => group.id === item.group_id)
-    if (groupIndex < 0) {
-      groupIndex = 0
-      wx.showToast({ title: '原团体已停用，请重新选择', icon: 'none' })
+    const groupIndex = this.data.productGroups.findIndex(group => group.id === item.group_id)
+    const group = groupIndex >= 0 ? this.data.productGroups[groupIndex] : null
+    if (!group) {
+      wx.showToast({ title: '原团体已停用，请先启用该团体后再修改', icon: 'none' })
     }
-    const group = this.data.productGroups[groupIndex]
     const statusIndex = item.status === 'off_sale' ? 1 : 0
     const scheduleForm = schedule.toForm(item.sale_starts_at)
     this.setData({
-      groupIndex,
-      selectedGroupLabel: group ? group.name : '',
+      groupIndex: groupIndex >= 0 ? groupIndex : 0,
+      selectedGroupLabel: group ? group.name : (item.group_name || '已停用团体'),
       statusIndex,
       selectedStatusLabel: this.data.statusOptions[statusIndex].label,
       submitTitle: '保存修改',
       form: Object.assign({
         id: item.id,
+        group_id: item.group_id,
         name: item.name,
         description: item.description || '',
         image_url: item.image_url || '',
@@ -574,6 +610,9 @@ Page({
   },
 
   deleteGoods(event) {
+    if (this.data.saving) {
+      return
+    }
     const id = Number(event.currentTarget.dataset.id)
     const item = this.data.goods.find(goods => goods.id === id)
     const agency = this.data.adminAgencies[this.data.agencyIndex]
@@ -587,15 +626,17 @@ Page({
       confirmText: '删除',
       confirmColor: '#c04736',
       success: res => {
-        if (!res.confirm) {
+        if (!res.confirm || this.data.saving) {
           return
         }
+        this.setData({ saving: true, error: '' })
         adminGoods.deleteGoods(id)
           .then(() => {
             wx.showToast({ title: '已删除', icon: 'success' })
             return this.loadAgencyData(agency.agency_id)
           })
           .catch(err => this.showError(err, '删除失败'))
+          .finally(() => this.setData({ saving: false }))
       }
     })
   },
@@ -669,8 +710,11 @@ Page({
   },
 
   resetForm() {
+    const group = this.data.productGroups[0]
     this.setData({
       form: emptyGoodsForm(),
+      groupIndex: 0,
+      selectedGroupLabel: group ? group.name : '',
       statusIndex: 0,
       selectedStatusLabel: this.data.statusOptions[0].label,
       submitTitle: '新增商品'
@@ -680,7 +724,10 @@ Page({
   showError(err, fallback) {
     const messages = {
       goods_snapshot_changed: '商品在编辑期间已发生变化，请刷新后重新修改',
-      missing_goods_version: '商品版本信息缺失，请刷新后重新修改'
+      missing_goods_version: '商品版本信息缺失，请刷新后重新修改',
+      invalid_group: '已创建的商品不可更换所属团体',
+      invalid_group_name: '团体名称需为 1 至 128 字',
+      invalid_group_description: '团体说明不能超过 512 字'
     }
     const message = messages[err.code] || err.message || fallback
     this.setData({ error: message })

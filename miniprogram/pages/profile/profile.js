@@ -27,9 +27,18 @@ Page({
     }
 
     if (wx.getStorageSync('token')) {
-      auth.me().then(user => {
-        this.setData({ user: presentUser(user) })
-      })
+      const version = this._loadVersion = (this._loadVersion || 0) + 1
+      auth.me()
+        .then(user => {
+          if (this._unloaded || version !== this._loadVersion) return
+          this.setData({ user: presentUser(user) })
+        })
+        .catch(() => null)
     }
+  },
+
+  onUnload() {
+    this._unloaded = true
+    this._loadVersion = (this._loadVersion || 0) + 1
   }
 })

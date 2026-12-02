@@ -57,14 +57,21 @@ function presentPayments(items) {
   }))
 }
 
+function defaultDates() {
+  const now = new Date()
+  const today = formatDate(now)
+  return {
+    date: today,
+    maxDate: today,
+    minDate: formatDate(new Date(now.getTime() - 180 * 24 * 60 * 60 * 1000))
+  }
+}
+
 Page({
-  data: {
+  data: Object.assign({
     groups: [],
     groupIndex: 0,
     groupLabel: '',
-    date: formatDate(new Date()),
-    maxDate: formatDate(new Date()),
-    minDate: formatDate(new Date(Date.now() - 180 * 24 * 60 * 60 * 1000)),
     summary: {},
     paymentSummary: [],
     grantRecords: [],
@@ -74,10 +81,16 @@ Page({
     loaded: false,
     loading: true,
     error: ''
-  },
+  }, defaultDates()),
 
   onLoad() {
+    this.setData(defaultDates())
     this.loadIdentity()
+  },
+
+  onUnload() {
+    this._unloaded = true
+    this._loadVersion = (this._loadVersion || 0) + 1
   },
 
   onShow() {
@@ -126,12 +139,14 @@ Page({
 
   loadWorkbench() {
     const group = this.data.groups[this.data.groupIndex]
-    if (!group) {
+    if (!group || this._unloaded) {
       return Promise.resolve()
     }
+    const version = this._loadVersion = (this._loadVersion || 0) + 1
     this.setData({ loading: true, error: '' })
     return workbenchService.get(group.agency_id, group.group_id, this.data.date)
       .then(workbench => {
+        if (this._unloaded || version !== this._loadVersion) return
         const summary = workbench.summary || {}
         const limit = Number(summary.daily_limit || 0)
         const used = Number(summary.daily_used || 0)
@@ -144,8 +159,16 @@ Page({
           redeemRecords: (workbench.redeem_records || []).map(presentRedeem)
         })
       })
-      .catch(err => this.showError(err, '工作台数据加载失败'))
-      .finally(() => this.setData({ loading: false }))
+      .catch(err => {
+        if (!this._unloaded && version === this._loadVersion && err.code !== 'session_changed') {
+          this.showError(err, '工作台数据加载失败')
+        }
+      })
+      .finally(() => {
+        if (!this._unloaded && version === this._loadVersion) {
+          this.setData({ loading: false })
+        }
+      })
   },
 
   setTab(event) {

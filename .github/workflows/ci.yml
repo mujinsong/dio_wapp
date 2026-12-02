@@ -23,6 +23,15 @@ jobs:
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -48,6 +57,12 @@ jobs:
         env:
           TEST_MYSQL_DSN: root:isolated-ci-only@tcp(127.0.0.1:3306)/?parseTime=true
         run: go test -race ./internal/service -run TestMySQL -count=3 -timeout=3m
+
+      - name: Verify real Redis lock and rate limit
+        working-directory: server
+        env:
+          TEST_REDIS_ADDR: 127.0.0.1:6379
+        run: go test -race ./internal/redislock -count=1
 
       - name: Vet and build backend
         working-directory: server

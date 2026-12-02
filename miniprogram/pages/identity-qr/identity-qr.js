@@ -25,6 +25,8 @@ Page({
   },
 
   onUnload() {
+    this._unloaded = true
+    this._qrVersion = (this._qrVersion || 0) + 1
     this.clearExpiryTimer()
     this.removeQRCodeFile(this.data.qrImage)
   },
@@ -33,6 +35,7 @@ Page({
     if (this.data.loading) {
       return
     }
+    const version = this._qrVersion = (this._qrVersion || 0) + 1
     const previousImage = this.data.qrImage
     this.clearExpiryTimer()
     this.setData({
@@ -46,20 +49,24 @@ Page({
     this.removeQRCodeFile(previousImage)
     points.createIdentityQRCode()
       .then(qr => {
-        this.renderQRCode(qr)
+        if (this._unloaded || version !== this._qrVersion) return
+        this.renderQRCode(qr, version)
         this.startExpiryTimer(qr && qr.expires_at)
       })
       .catch(err => {
+        if (this._unloaded || version !== this._qrVersion || err.code === 'session_changed') return
         const message = err.message || '二维码生成失败'
         this.setData({ error: message })
         wx.showToast({ title: message, icon: 'none' })
       })
       .finally(() => {
-        this.setData({ loading: false })
+        if (!this._unloaded && version === this._qrVersion) {
+          this.setData({ loading: false })
+        }
       })
   },
 
-  renderQRCode(qr) {
+  renderQRCode(qr, version) {
     if (!qr || !qr.qr_image || qr.qr_image.indexOf('base64,') < 0) {
       this.setData({ qr, qrImage: qr && qr.qr_image ? qr.qr_image : '' })
       return
@@ -72,6 +79,10 @@ Page({
       data: base64Data,
       encoding: 'base64',
       success: () => {
+        if (this._unloaded || version !== this._qrVersion) {
+          this.removeQRCodeFile(filePath)
+          return
+        }
         const previousImage = this.data.qrImage
         this.setData({
           qr: Object.assign({}, qr, { qr_image_path: filePath }),
@@ -80,6 +91,7 @@ Page({
         this.removeQRCodeFile(previousImage)
       },
       fail: () => {
+        if (this._unloaded || version !== this._qrVersion) return
         this.setData({ qr, qrImage: qr.qr_image })
       }
     })

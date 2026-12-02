@@ -47,7 +47,7 @@
       <view class="user-summary">
         <view class="avatar-mark">{{user.avatar_text}}</view>
         <view class="user-copy">
-          <view class="welcome">晚上好，{{user.nickname_display}}</view>
+          <view class="welcome">{{user.greeting || '你好'}}，{{user.nickname_display}}</view>
           <view class="member-number">MEMBER NO. {{user.member_no}}</view>
         </view>
       </view>

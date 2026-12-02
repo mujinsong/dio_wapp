@@ -37,8 +37,10 @@ func TestAdminOverviewReportAggregatesOperationsAndStockAudit(t *testing.T) {
 		t.Fatalf("create goods: %v", err)
 	}
 	saleNo := "TS-REPORT-1"
+	validSaleNo := "TS-REPORT-2"
 	grants := []model.PointGrantRequest{
 		{AgencyID: agency.ID, GroupID: group.ID, UserID: target.ID, SubmittedBy: staff.ID, GrantMode: model.PointGrantModeTicket, SaleNo: &saleNo, TicketUnitPrice: 60, TicketCount: 2, TotalAmount: 120, Points: 120, RequestStatus: model.ApprovalStatusApproved, ClientRequestID: "report_ticket_01", CreatedAt: now},
+		{AgencyID: agency.ID, GroupID: group.ID, UserID: target.ID, SubmittedBy: staff.ID, GrantMode: model.PointGrantModeTicket, SaleNo: &validSaleNo, TicketUnitPrice: 50, TicketCount: 1, TotalAmount: 50, Points: 50, RequestStatus: model.ApprovalStatusApproved, ClientRequestID: "report_ticket_02", CreatedAt: now},
 		{AgencyID: agency.ID, GroupID: group.ID, UserID: target.ID, SubmittedBy: staff.ID, GrantMode: model.PointGrantModeManual, TotalAmount: 0, Points: 20, RequestStatus: model.ApprovalStatusApproved, ClientRequestID: "report_manual_01", CreatedAt: now},
 		{AgencyID: agency.ID, GroupID: group.ID, UserID: target.ID, SubmittedBy: staff.ID, GrantMode: model.PointGrantModeTicket, TicketUnitPrice: 100, TicketCount: 100, TotalAmount: 10000, Points: 10000, RequestStatus: model.ApprovalStatusPending, ClientRequestID: "report_pending_01", CreatedAt: now},
 	}
@@ -75,7 +77,7 @@ func TestAdminOverviewReportAggregatesOperationsAndStockAudit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load overview: %v", err)
 	}
-	if report.Metrics.TicketSalesCount != 1 || report.Metrics.TicketSalesAmount != 120 || report.Metrics.GrantCount != 1 || report.Metrics.GrantedPoints != 20 || report.Metrics.CorrectedGrantCount != 1 || report.Metrics.CorrectedPoints != 120 {
+	if report.Metrics.TicketSalesCount != 1 || report.Metrics.TicketSalesAmount != 50 || report.Metrics.GrantCount != 2 || report.Metrics.GrantedPoints != 70 || report.Metrics.CorrectedGrantCount != 1 || report.Metrics.CorrectedPoints != 120 {
 		t.Fatalf("unexpected grant metrics: %+v", report.Metrics)
 	}
 	if report.Metrics.PendingGrantCount != 1 || report.Metrics.PendingGrantPoints != 10000 {
@@ -84,7 +86,7 @@ func TestAdminOverviewReportAggregatesOperationsAndStockAudit(t *testing.T) {
 	if report.Metrics.ExchangeCount != 3 || report.Metrics.ExchangePoints != 90 || report.Metrics.RedeemedCount != 1 || report.Metrics.RefundedCount != 1 || report.Metrics.PendingOrderCount != 1 {
 		t.Fatalf("unexpected order metrics: %+v", report.Metrics)
 	}
-	if report.Metrics.LowStockGoodsCount != 1 || len(report.StaffStats) != 1 || report.StaffStats[0].DisplayName != "林店员" || report.StaffStats[0].GrantedPoints != 20 || report.StaffStats[0].CorrectedPoints != 120 {
+	if report.Metrics.LowStockGoodsCount != 1 || len(report.StaffStats) != 1 || report.StaffStats[0].DisplayName != "林店员" || report.StaffStats[0].GrantedPoints != 70 || report.StaffStats[0].CorrectedPoints != 120 || report.StaffStats[0].SaleAmount != 50 {
 		t.Fatalf("unexpected operational details: metrics=%+v staff=%+v", report.Metrics, report.StaffStats)
 	}
 	if len(report.StockMovements) != 1 || report.StockMovements[0].GoodsName != goods.Name || report.StockMovements[0].DeltaStock != -1 {

@@ -130,7 +130,10 @@ func (s *AdminReportService) Overview(ctx context.Context, operatorID uint64, ag
 		TicketSalesCount  int64
 		TicketSalesAmount int64
 	}
-	if err := grantRange().Select("COUNT(*) AS ticket_sales_count, COALESCE(SUM(total_amount), 0) AS ticket_sales_amount").
+	if err := grantRange().Select(`
+		COALESCE(SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM point_correction_requests AS corrections WHERE corrections.original_grant_request_id = point_grant_requests.id AND corrections.request_status = ?) THEN 1 ELSE 0 END), 0) AS ticket_sales_count,
+		COALESCE(SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM point_correction_requests AS corrections WHERE corrections.original_grant_request_id = point_grant_requests.id AND corrections.request_status = ?) THEN total_amount ELSE 0 END), 0) AS ticket_sales_amount`,
+		model.ApprovalStatusApproved, model.ApprovalStatusApproved).
 		Where("request_status = ? AND grant_mode = ?", model.ApprovalStatusApproved, model.PointGrantModeTicket).
 		Scan(&ticketSales).Error; err != nil {
 		return AdminOverviewReport{}, err
@@ -189,7 +192,7 @@ func (s *AdminReportService) Overview(ctx context.Context, operatorID uint64, ag
 			COALESCE(SUM(CASE WHEN corrections.id IS NULL THEN 1 ELSE 0 END), 0) AS grant_count,
 			COALESCE(SUM(CASE WHEN corrections.id IS NULL THEN grants.points ELSE 0 END), 0) AS granted_points,
 			COALESCE(SUM(CASE WHEN corrections.id IS NOT NULL THEN corrections.points ELSE 0 END), 0) AS corrected_points,
-			COALESCE(SUM(CASE WHEN grants.grant_mode = ? THEN grants.total_amount ELSE 0 END), 0) AS sale_amount`, model.PointGrantModeTicket).
+			COALESCE(SUM(CASE WHEN corrections.id IS NULL AND grants.grant_mode = ? THEN grants.total_amount ELSE 0 END), 0) AS sale_amount`, model.PointGrantModeTicket).
 		Joins("JOIN users ON users.id = grants.submitted_by").
 		Joins("LEFT JOIN staff_members ON staff_members.user_id = grants.submitted_by AND staff_members.agency_id = grants.agency_id AND staff_members.group_id = grants.group_id").
 		Joins("LEFT JOIN point_correction_requests AS corrections ON corrections.original_grant_request_id = grants.id AND corrections.request_status = ?", model.ApprovalStatusApproved).
@@ -200,10 +203,11 @@ func (s *AdminReportService) Overview(ctx context.Context, operatorID uint64, ag
 	}
 
 	if err := s.db.WithContext(ctx).Table("stock_movements AS movements").
-		Select("movements.id, movements.goods_id, goods.name AS goods_name, idol_groups.name AS group_name, movements.before_stock, movements.delta_stock, movements.after_stock, movements.type, movements.operator_id, COALESCE(NULLIF(users.nickname, ''), CASE WHEN movements.operator_id = 0 THEN '系统' ELSE '工作人员' END) AS operator_name, movements.reference_id, movements.remark, movements.created_at").
+		Select("movements.id, movements.goods_id, goods.name AS goods_name, idol_groups.name AS group_name, movements.before_stock, movements.delta_stock, movements.after_stock, movements.type, movements.operator_id, COALESCE(NULLIF(users.nickname, ''), NULLIF(staff_members.display_name, ''), CASE WHEN movements.operator_id = 0 THEN '系统' ELSE '工作人员' END) AS operator_name, movements.reference_id, movements.remark, movements.created_at").
 		Joins("JOIN goods ON goods.id = movements.goods_id").
 		Joins("JOIN idol_groups ON idol_groups.id = movements.group_id").
 		Joins("LEFT JOIN users ON users.id = movements.operator_id").
+		Joins("LEFT JOIN staff_members ON staff_members.user_id = movements.operator_id AND staff_members.agency_id = movements.agency_id AND staff_members.group_id = movements.group_id").
 		Where("movements.agency_id = ? AND movements.created_at >= ? AND movements.created_at < ?", agencyID, from, toExclusive).
 		Order("movements.id DESC").Limit(30).Scan(&report.StockMovements).Error; err != nil {
 		return AdminOverviewReport{}, err

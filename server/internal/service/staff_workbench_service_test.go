@@ -36,10 +36,12 @@ func TestStaffWorkbenchSummarizesOwnDailyOperations(t *testing.T) {
 		t.Fatalf("create quota usage: %v", err)
 	}
 	saleOne := "WORKBENCH-SALE-1"
+	saleValid := "WORKBENCH-SALE-1B"
 	saleTwo := "WORKBENCH-SALE-2"
 	saleRejected := "WORKBENCH-SALE-3"
 	grants := []model.PointGrantRequest{
 		{AgencyID: agency.ID, GroupID: group.ID, UserID: target.ID, SubmittedBy: staff.ID, GrantMode: model.PointGrantModeTicket, SaleNo: &saleOne, TicketUnitPrice: 60, TicketCount: 2, TotalAmount: 120, Points: 120, PaymentMethod: "wechat", RequestStatus: model.ApprovalStatusApproved, ClientRequestID: "workbench_grant_01", CreatedAt: now},
+		{AgencyID: agency.ID, GroupID: group.ID, UserID: target.ID, SubmittedBy: staff.ID, GrantMode: model.PointGrantModeTicket, SaleNo: &saleValid, TicketUnitPrice: 80, TicketCount: 1, TotalAmount: 80, Points: 80, PaymentMethod: "wechat", RequestStatus: model.ApprovalStatusApproved, ClientRequestID: "workbench_grant_01b", CreatedAt: now},
 		{AgencyID: agency.ID, GroupID: group.ID, UserID: target.ID, SubmittedBy: staff.ID, GrantMode: model.PointGrantModeTicket, SaleNo: &saleTwo, TicketUnitPrice: 100, TicketCount: 100, TotalAmount: 10000, Points: 10000, PaymentMethod: "cash", RequestStatus: model.ApprovalStatusPending, ClientRequestID: "workbench_grant_02", CreatedAt: now},
 		{AgencyID: agency.ID, GroupID: group.ID, UserID: target.ID, SubmittedBy: staff.ID, GrantMode: model.PointGrantModeTicket, SaleNo: &saleRejected, TicketUnitPrice: 60, TicketCount: 1, TotalAmount: 60, Points: 60, PaymentMethod: "cash", RequestStatus: model.ApprovalStatusRejected, ClientRequestID: "workbench_grant_03", CreatedAt: now},
 		{AgencyID: agency.ID, GroupID: group.ID, UserID: target.ID, SubmittedBy: staff.ID, GrantMode: model.PointGrantModeManual, Points: 20, RequestStatus: model.ApprovalStatusApproved, ClientRequestID: "workbench_grant_04", CreatedAt: now},
@@ -82,27 +84,33 @@ func TestStaffWorkbenchSummarizesOwnDailyOperations(t *testing.T) {
 	if workbench.Summary.DailyUsed != 10140 || workbench.Summary.DailyRemaining != StaffDailyGrantLimit-10140 {
 		t.Fatalf("unexpected quota summary: %+v", workbench.Summary)
 	}
-	if workbench.Summary.TicketSalesCount != 2 || workbench.Summary.TicketSalesAmount != 10120 {
+	if workbench.Summary.TicketSalesCount != 2 || workbench.Summary.TicketSalesAmount != 10080 {
 		t.Fatalf("unexpected ticket summary: %+v", workbench.Summary)
 	}
-	if workbench.Summary.ApprovedGrantCount != 1 || workbench.Summary.ApprovedPoints != 20 || workbench.Summary.CorrectedGrantCount != 1 || workbench.Summary.CorrectedPoints != 120 || workbench.Summary.PendingGrantCount != 1 || workbench.Summary.PendingPoints != 10000 || workbench.Summary.RejectedGrantCount != 1 {
+	if workbench.Summary.ApprovedGrantCount != 2 || workbench.Summary.ApprovedPoints != 100 || workbench.Summary.CorrectedGrantCount != 1 || workbench.Summary.CorrectedPoints != 120 || workbench.Summary.PendingGrantCount != 1 || workbench.Summary.PendingPoints != 10000 || workbench.Summary.RejectedGrantCount != 1 {
 		t.Fatalf("unexpected grant summary: %+v", workbench.Summary)
 	}
 	if workbench.Summary.RedeemCount != 1 || workbench.Summary.RedeemedPoints != 30 || len(workbench.RedeemRecords) != 1 || workbench.RedeemRecords[0].OrderNo != orders[0].OrderNo {
 		t.Fatalf("unexpected redemption summary: summary=%+v records=%+v", workbench.Summary, workbench.RedeemRecords)
 	}
-	if len(workbench.GrantRecords) != 4 || len(workbench.PaymentSummary) != 2 {
+	if len(workbench.GrantRecords) != 5 || len(workbench.PaymentSummary) != 2 {
 		t.Fatalf("unexpected workbench records: grants=%d payments=%+v", len(workbench.GrantRecords), workbench.PaymentSummary)
 	}
-	if workbench.GrantRecords[0].CorrectionStatus == "" && workbench.GrantRecords[3].CorrectionStatus == "" {
+	hasCorrection := false
+	for _, record := range workbench.GrantRecords {
+		if record.ID == grants[0].ID && record.CorrectionStatus == model.ApprovalStatusApproved {
+			hasCorrection = true
+		}
+	}
+	if !hasCorrection {
 		t.Fatalf("approved correction is missing from grant records: %+v", workbench.GrantRecords)
 	}
 	var paymentTotal int64
 	for _, payment := range workbench.PaymentSummary {
 		paymentTotal += payment.Amount
 	}
-	if paymentTotal != 10120 {
-		t.Fatalf("rejected or other staff sale leaked into payment total: %d", paymentTotal)
+	if paymentTotal != 10080 {
+		t.Fatalf("rejected, corrected or other staff sale leaked into payment total: %d", paymentTotal)
 	}
 
 	_, err = workbenchService.Get(context.Background(), target.ID, agency.ID, group.ID, date)

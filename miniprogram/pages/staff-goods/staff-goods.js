@@ -114,15 +114,21 @@ Page({
 
   loadIdentity() {
     this.setData({ loading: true, error: '' })
+    const previousGroup = this.data.staffGroups[this.data.groupIndex]
+    const previousGroupId = previousGroup ? previousGroup.group_id : 0
     auth.me()
       .then(user => {
         const staffGroups = Array.isArray(user.staff_groups)
           ? user.staff_groups.map(group => Object.assign({ member_role: 'staff' }, group))
           : []
-        const selected = staffGroups[0]
+        let groupIndex = previousGroupId
+          ? staffGroups.findIndex(group => group.group_id === previousGroupId)
+          : 0
+        if (groupIndex < 0) groupIndex = 0
+        const selected = staffGroups[groupIndex]
         this.setData(Object.assign({
           staffGroups,
-          groupIndex: 0,
+          groupIndex,
           selectedGroupLabel: selected ? selected.group_name : '',
           hasStaffGroups: staffGroups.length > 0,
           currentUserId: user.id || 0
@@ -176,6 +182,7 @@ Page({
     if (!group) {
       return
     }
+    const loadVersion = this.groupLoadVersion
     this.setData({ requestLoadingMore: true })
     const action = this.data.isTeamLeader
       ? staffGoods.listTeamRequests(group.group_id, 'all', this.data.requestCursor, 20)
@@ -183,7 +190,7 @@ Page({
     action
       .then(page => {
         const currentGroup = this.data.staffGroups[this.data.groupIndex]
-        if (!currentGroup || currentGroup.group_id !== group.group_id) {
+        if (this.groupLoadVersion !== loadVersion || !currentGroup || currentGroup.group_id !== group.group_id) {
           return
         }
         const incoming = presentRequests(page.items || [], this.data.isTeamLeader, this.data.currentUserId)
@@ -193,8 +200,16 @@ Page({
           requestHasMore: !!page.has_more
         })
       })
-      .catch(err => this.showError(err, '加载更多申请失败'))
-      .finally(() => this.setData({ requestLoadingMore: false }))
+      .catch(err => {
+        if (this.groupLoadVersion === loadVersion) {
+          this.showError(err, '加载更多申请失败')
+        }
+      })
+      .finally(() => {
+        if (this.groupLoadVersion === loadVersion) {
+          this.setData({ requestLoadingMore: false })
+        }
+      })
   },
 
   handleGroupChange(event) {
@@ -344,6 +359,9 @@ Page({
   },
 
   deleteGoods(event) {
+    if (this.data.saving) {
+      return
+    }
     const id = Number(event.currentTarget.dataset.id)
     const item = this.data.goods.find(goods => goods.id === id)
     const group = this.data.staffGroups[this.data.groupIndex]
@@ -356,7 +374,7 @@ Page({
       confirmText: this.data.isTeamLeader ? '确认删除' : '提交申请',
       confirmColor: '#c04736',
       success: res => {
-        if (!res.confirm) {
+        if (!res.confirm || this.data.saving) {
           return
         }
         const payload = {

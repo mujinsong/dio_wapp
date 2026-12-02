@@ -48,9 +48,10 @@ type AdminSaleRecord struct {
 	TotalAmount     int64      `json:"total_amount"`
 	Points          int64      `json:"points"`
 	PaymentMethod   string     `json:"payment_method"`
-	Remark          string     `json:"remark"`
-	RequestStatus   string     `json:"request_status"`
-	ReviewRemark    string     `json:"review_remark"`
+	Remark           string     `json:"remark"`
+	RequestStatus    string     `json:"request_status"`
+	CorrectionStatus string     `json:"correction_status"`
+	ReviewRemark     string     `json:"review_remark"`
 	ReviewedAt      *time.Time `json:"reviewed_at"`
 	CreatedAt       time.Time  `json:"created_at"`
 }
@@ -215,7 +216,7 @@ func (s *AdminOperationsService) validateFilter(ctx context.Context, operatorID 
 
 func (s *AdminOperationsService) querySales(ctx context.Context, filter AdminOperationFilter, from time.Time, to time.Time, limit int) ([]AdminSaleRecord, error) {
 	query := s.db.WithContext(ctx).Table("point_grant_requests AS grants").
-		Select("grants.id, COALESCE(grants.sale_no, '') AS sale_no, grants.group_id, idol_groups.name AS group_name, grants.user_id, COALESCE(NULLIF(target.nickname, ''), '微信用户') AS user_nickname, grants.submitted_by, COALESCE(NULLIF(staff_members.display_name, ''), NULLIF(submitter.nickname, ''), '工作人员') AS submitter_name, grants.grant_mode, grants.ticket_unit_price, grants.ticket_count, grants.total_amount, grants.points, grants.payment_method, grants.remark, grants.request_status, grants.review_remark, grants.reviewed_at, grants.created_at").
+		Select("grants.id, COALESCE(grants.sale_no, '') AS sale_no, grants.group_id, idol_groups.name AS group_name, grants.user_id, COALESCE(NULLIF(target.nickname, ''), '微信用户') AS user_nickname, grants.submitted_by, COALESCE(NULLIF(staff_members.display_name, ''), NULLIF(submitter.nickname, ''), '工作人员') AS submitter_name, grants.grant_mode, grants.ticket_unit_price, grants.ticket_count, grants.total_amount, grants.points, grants.payment_method, grants.remark, grants.request_status, COALESCE((SELECT request_status FROM point_correction_requests WHERE original_grant_request_id = grants.id AND request_status IN (?, ?) ORDER BY id DESC LIMIT 1), '') AS correction_status, grants.review_remark, grants.reviewed_at, grants.created_at", model.ApprovalStatusPending, model.ApprovalStatusApproved).
 		Joins("JOIN idol_groups ON idol_groups.id = grants.group_id AND idol_groups.agency_id = grants.agency_id").
 		Joins("JOIN users AS target ON target.id = grants.user_id").
 		Joins("JOIN users AS submitter ON submitter.id = grants.submitted_by").
@@ -225,8 +226,8 @@ func (s *AdminOperationsService) querySales(ctx context.Context, filter AdminOpe
 		query = query.Where("grants.request_status = ?", filter.Status)
 	}
 	if filter.Keyword != "" {
-		keyword := "%" + filter.Keyword + "%"
-		query = query.Where("COALESCE(grants.sale_no, '') LIKE ? OR target.nickname LIKE ? OR submitter.nickname LIKE ? OR staff_members.display_name LIKE ?", keyword, keyword, keyword, keyword)
+		keyword := escapeLikePattern(filter.Keyword)
+		query = query.Where("COALESCE(grants.sale_no, '') LIKE ? ESCAPE '!' OR target.nickname LIKE ? ESCAPE '!' OR submitter.nickname LIKE ? ESCAPE '!' OR staff_members.display_name LIKE ? ESCAPE '!'", keyword, keyword, keyword, keyword)
 	}
 	if filter.Cursor > 0 {
 		query = query.Where("grants.id < ?", filter.Cursor)
@@ -238,17 +239,18 @@ func (s *AdminOperationsService) querySales(ctx context.Context, filter AdminOpe
 
 func (s *AdminOperationsService) queryOrders(ctx context.Context, filter AdminOperationFilter, from time.Time, to time.Time, limit int) ([]AdminOrderRecord, error) {
 	query := s.db.WithContext(ctx).Table("exchange_orders AS orders").
-		Select("orders.id, orders.order_no, orders.group_id, idol_groups.name AS group_name, orders.user_id, COALESCE(NULLIF(users.nickname, ''), '微信用户') AS user_nickname, orders.goods_id, orders.goods_name, orders.points_cost, orders.status, orders.redeemed_by, COALESCE(NULLIF(redeemer.nickname, ''), CASE WHEN orders.redeemed_by = 0 THEN '' ELSE '工作人员' END) AS redeemer_name, orders.redeemed_at, orders.canceled_at, orders.expires_at, orders.expired_at, orders.created_at").
+		Select("orders.id, orders.order_no, orders.group_id, idol_groups.name AS group_name, orders.user_id, COALESCE(NULLIF(users.nickname, ''), '微信用户') AS user_nickname, orders.goods_id, orders.goods_name, orders.points_cost, orders.status, orders.redeemed_by, COALESCE(NULLIF(redeemer.nickname, ''), NULLIF(staff_members.display_name, ''), CASE WHEN orders.redeemed_by = 0 THEN '' ELSE '工作人员' END) AS redeemer_name, orders.redeemed_at, orders.canceled_at, orders.expires_at, orders.expired_at, orders.created_at").
 		Joins("JOIN idol_groups ON idol_groups.id = orders.group_id AND idol_groups.agency_id = orders.agency_id").
 		Joins("JOIN users ON users.id = orders.user_id").
 		Joins("LEFT JOIN users AS redeemer ON redeemer.id = orders.redeemed_by").
+		Joins("LEFT JOIN staff_members ON staff_members.user_id = orders.redeemed_by AND staff_members.agency_id = orders.agency_id AND staff_members.group_id = orders.group_id").
 		Where("orders.agency_id = ? AND orders.created_at >= ? AND orders.created_at < ?", filter.AgencyID, from, to)
 	if filter.Status != "all" {
 		query = query.Where("orders.status = ?", filter.Status)
 	}
 	if filter.Keyword != "" {
-		keyword := "%" + filter.Keyword + "%"
-		query = query.Where("orders.order_no LIKE ? OR orders.goods_name LIKE ? OR users.nickname LIKE ?", keyword, keyword, keyword)
+		keyword := escapeLikePattern(filter.Keyword)
+		query = query.Where("orders.order_no LIKE ? ESCAPE '!' OR orders.goods_name LIKE ? ESCAPE '!' OR users.nickname LIKE ? ESCAPE '!'", keyword, keyword, keyword)
 	}
 	if filter.Cursor > 0 {
 		query = query.Where("orders.id < ?", filter.Cursor)
@@ -258,12 +260,17 @@ func (s *AdminOperationsService) queryOrders(ctx context.Context, filter AdminOp
 	return items, err
 }
 
+func escapeLikePattern(keyword string) string {
+	replacer := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
+	return "%" + replacer.Replace(keyword) + "%"
+}
+
 func writeSalesCSV(writer *csv.Writer, items []AdminSaleRecord) {
-	_ = writer.Write([]string{"销售单号", "创建时间", "团体", "会员编号", "会员昵称", "工作人员", "类型", "支付方式", "面额", "张数", "金额", "积分", "状态", "审核备注", "备注"})
+	_ = writer.Write([]string{"销售单号", "创建时间", "团体", "会员编号", "会员昵称", "工作人员", "类型", "支付方式", "面额", "张数", "金额", "积分", "状态", "冲正状态", "审核备注", "备注"})
 	for _, item := range items {
 		_ = writer.Write([]string{
 			csvCell(item.SaleNo), formatCSVTime(&item.CreatedAt), csvCell(item.GroupName), strconv.FormatUint(item.UserID, 10), csvCell(item.UserNickname), csvCell(item.SubmitterName),
-			item.GrantMode, item.PaymentMethod, strconv.FormatInt(item.TicketUnitPrice, 10), strconv.FormatInt(item.TicketCount, 10), strconv.FormatInt(item.TotalAmount, 10), strconv.FormatInt(item.Points, 10), item.RequestStatus, csvCell(item.ReviewRemark), csvCell(item.Remark),
+			item.GrantMode, item.PaymentMethod, strconv.FormatInt(item.TicketUnitPrice, 10), strconv.FormatInt(item.TicketCount, 10), strconv.FormatInt(item.TotalAmount, 10), strconv.FormatInt(item.Points, 10), item.RequestStatus, item.CorrectionStatus, csvCell(item.ReviewRemark), csvCell(item.Remark),
 		})
 	}
 }

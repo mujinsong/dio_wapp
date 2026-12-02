@@ -26,7 +26,7 @@ function safeDecode(value) {
   }
 }
 
-function presentRequest(item) {
+function presentRequest(item, currentUserId) {
   return Object.assign({}, item, {
     target_text: item.user_nickname || `会员 #${item.user_id}`,
     submitter_text: item.submitter_name || `工作人员 #${item.submitted_by}`,
@@ -35,7 +35,7 @@ function presentRequest(item) {
     status_class: `correction-status ${item.request_status || ''}`,
     created_text: formatTime(item.created_at),
     original_text: formatTime(item.original_created_at),
-    can_review: item.request_status === 'pending'
+    can_review: item.request_status === 'pending' && (!currentUserId || item.submitted_by !== currentUserId)
   })
 }
 
@@ -63,6 +63,7 @@ function loadReviewGroups(user) {
 
 Page({
   data: {
+    currentUserId: 0,
     activeTab: 'mine',
     sourceGrant: null,
     reason: '',
@@ -117,11 +118,22 @@ Page({
 
   loadIdentity() {
     this.setData({ loading: true, error: '' })
+    let currentUserId = 0
+    let isStaff = false
     return auth.me()
-      .then(user => loadReviewGroups(user))
+      .then(user => {
+        currentUserId = Number(user && user.id) || 0
+        isStaff = Array.isArray(user && user.staff_groups) && user.staff_groups.length > 0
+        return loadReviewGroups(user)
+      })
       .then(reviewGroups => {
         const group = reviewGroups[0]
+        const activeTab = !this.data.sourceGrant && !isStaff && reviewGroups.length > 0
+          ? 'review'
+          : this.data.activeTab
         this.setData({
+          currentUserId,
+          activeTab,
           reviewGroups,
           canReview: reviewGroups.length > 0,
           groupIndex: 0,
@@ -172,7 +184,7 @@ Page({
     return action
       .then(page => {
         if (version !== this._requestVersion) return
-        const items = page.items.map(presentRequest)
+        const items = page.items.map(item => presentRequest(item, this.data.currentUserId))
         this.setData({ [key]: append ? this.data[key].concat(items) : items, nextCursor: page.next_cursor, hasMore: page.has_more })
       })
       .catch(err => { if (version === this._requestVersion) this.showError(err, '冲正申请加载失败') })
@@ -263,12 +275,15 @@ Page({
       placeholderText: '填写驳回原因',
       confirmText: '确认驳回',
       success: result => {
-        const remark = (result.content || '').trim()
-        if (result.confirm && remark) {
-          this.performReview(request.id, false, remark)
-        } else if (result.confirm) {
-          wx.showToast({ title: '请填写驳回原因', icon: 'none' })
+        if (!result.confirm) {
+          return
         }
+        const remark = (result.content || '').trim()
+        if (remark.length < 2) {
+          wx.showToast({ title: '请填写至少 2 个字的驳回原因', icon: 'none' })
+          return
+        }
+        this.performReview(request.id, false, remark)
       }
     })
   },

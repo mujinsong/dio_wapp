@@ -103,6 +103,13 @@ func TestAdminOperationsFiltersPaginatesAndExportsSafely(t *testing.T) {
 		t.Fatalf("CSV formula values were not escaped: %s", csvText)
 	}
 
+	wildcardPage, err := service.ListOrders(context.Background(), admin.ID, AdminOperationFilter{
+		AgencyID: agency.ID, DateFrom: base.DateFrom, DateTo: base.DateTo, Status: "all", Keyword: "%", Limit: 20,
+	})
+	if err != nil || len(wildcardPage.Items) != 0 {
+		t.Fatalf("expected LIKE wildcard to be escaped, got page=%+v err=%v", wildcardPage, err)
+	}
+
 	_, err = service.ListOrders(context.Background(), outsider.ID, orderFilter)
 	var appErr *xerr.Error
 	if !errors.As(err, &appErr) || appErr.Code != "admin_forbidden" {

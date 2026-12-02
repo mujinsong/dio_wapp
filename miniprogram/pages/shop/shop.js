@@ -4,6 +4,26 @@ const operationRequest = require('../../utils/operationRequest')
 const session = require('../../utils/session')
 const exchangeRecovery = require('../../utils/exchangeRecovery')
 
+const DEFINITIVE_EXCHANGE_REJECTIONS = [
+  'invalid_goods',
+  'invalid_expected_price',
+  'invalid_request_id',
+  'goods_not_found',
+  'goods_off_sale',
+  'goods_price_changed',
+  'goods_not_started',
+  'goods_sold_out',
+  'goods_group_unavailable',
+  'purchase_limit_reached',
+  'insufficient_points',
+  'exchange_busy',
+  'user_not_found',
+  'user_disabled',
+  'missing_token',
+  'invalid_token',
+  'rate_limited'
+]
+
 function presentGoods(goods, balance) {
   return goods.map(item => {
     const soldOut = item.sold_out || item.stock <= 0
@@ -73,14 +93,17 @@ Page({
       .then(([user, groups, goods]) => {
         if (this._unloaded || version !== this._loadVersion) return
         const balance = Number(user.points_balance || 0)
+        const activeGroupId = groups.some(group => group.id === this.data.activeGroupId)
+          ? this.data.activeGroupId
+          : 0
         this.setData({
           user,
           balance,
-          groups: presentGroupTabs(groups, 0),
-          activeGroupId: 0,
+          groups: presentGroupTabs(groups, activeGroupId),
+          activeGroupId,
           allGoods: goods
         })
-        this.applyGroup(0, goods, balance)
+        this.applyGroup(activeGroupId, goods, balance)
         this.scheduleLimitRefresh(goods)
       })
       .catch(err => {
@@ -207,6 +230,10 @@ Page({
       .catch(err => {
         if (this._unloaded || err.code === 'session_changed') return
         if (err.code === 'operation_result_archived') return exchangeRecovery.recover(this, item.id, operation, snapshot)
+        if (err && DEFINITIVE_EXCHANGE_REJECTIONS.indexOf(err.code) >= 0 && session.isCurrent(snapshot)) {
+          operationRequest.clear('exchange', operation.id, true)
+          this.setData({ pendingExchangeRequest: null })
+        }
         if (err.code === 'goods_price_changed') {
           const message = '商品积分价格已变化，请按新价格重新确认兑换'
           wx.showToast({ title: message, icon: 'none' })

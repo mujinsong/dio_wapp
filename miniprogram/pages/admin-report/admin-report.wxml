@@ -15,7 +15,7 @@
       <view class="date-value"><text>开始</text><text>{{dateFrom}}</text></view>
     </picker>
     <view class="date-separator">至</view>
-    <picker class="date-picker" mode="date" value="{{dateTo}}" start="{{dateFrom}}" bindchange="handleDateTo">
+    <picker class="date-picker" mode="date" value="{{dateTo}}" start="{{dateFrom}}" end="{{maxDate}}" bindchange="handleDateTo">
       <view class="date-value"><text>结束</text><text>{{dateTo}}</text></view>
     </picker>
     <button class="filter-button" loading="{{loading}}" disabled="{{loading || !agencyId}}" bindtap="applyRange">查询</button>

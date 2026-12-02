@@ -19,7 +19,7 @@ function dateText(date) {
 function defaultRange() {
   const end = new Date()
   const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 6)
-  return { dateFrom: dateText(start), dateTo: dateText(end) }
+  return { dateFrom: dateText(start), dateTo: dateText(end), maxDate: dateText(end) }
 }
 
 function formatTime(raw) {
@@ -60,6 +60,7 @@ Page({
   }, defaultRange()),
 
   onLoad() {
+    this.setData(defaultRange())
     return this.loadAdmin()
   },
 

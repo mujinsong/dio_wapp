@@ -253,7 +253,7 @@ func (s *PointsService) ReviewPointCorrection(ctx context.Context, reviewerID ui
 			Type:         PointLedgerGrantReversal,
 			OperatorID:   reviewerID,
 			ReferenceID:  correction.ID,
-			Remark:       "积分冲正：" + correction.Reason,
+			Remark:       truncateRunes("积分冲正："+correction.Reason, MaxPointRemarkRunes),
 		}
 		if err := tx.Create(&ledger).Error; err != nil {
 			return err
@@ -363,4 +363,12 @@ func normalizeCorrectionStatus(status string) (string, error) {
 		return "", xerr.New(400, "invalid_status", "correction status is invalid")
 	}
 	return status, nil
+}
+
+func truncateRunes(value string, maxRunes int) string {
+	if maxRunes <= 0 || utf8.RuneCountInString(value) <= maxRunes {
+		return value
+	}
+	runes := []rune(value)
+	return string(runes[:maxRunes])
 }

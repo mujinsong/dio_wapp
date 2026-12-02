@@ -109,15 +109,46 @@ func TestAdminCanManageGroupsInsideAgency(t *testing.T) {
 		t.Fatalf("idempotent create must write one initial stock movement, got %d", initialMovements)
 	}
 	updatedGoods, err := service.UpdateGoods(context.Background(), admin.ID, createdGoods.ID, AdminGoodsInput{
-		AgencyID: agency.ID, GroupID: created.ID, Name: "定时商品", PricePoints: 20,
+		AgencyID: agency.ID, GroupID: created.ID, Name: "定时商品改名", PricePoints: 25,
 		Stock: 12, PurchaseLimitPerUser: 1, PurchaseLimitHours: 2,
 		SaleStartsAt: &startsAt, Status: model.GoodsStatusOnSale, ExpectedUpdatedAt: &createdGoods.UpdatedAt,
 	})
 	if err != nil {
 		t.Fatalf("update goods stock: %v", err)
 	}
-	if updatedGoods.Stock != 12 {
-		t.Fatalf("goods stock not updated: %+v", updatedGoods)
+	if updatedGoods.Stock != 12 || updatedGoods.Name != "定时商品改名" || updatedGoods.PricePoints != 25 {
+		t.Fatalf("goods update returned stale DTO: %+v", updatedGoods)
+	}
+	secondGroup, err := service.CreateGroup(context.Background(), admin.ID, AdminGroupInput{
+		AgencyID: agency.ID, Name: "另一团体", Status: model.MemberStatusNormal,
+	})
+	if err != nil {
+		t.Fatalf("create second group: %v", err)
+	}
+	_, err = service.UpdateGoods(context.Background(), admin.ID, updatedGoods.ID, AdminGoodsInput{
+		AgencyID: agency.ID, GroupID: secondGroup.ID, Name: "定时商品改名", PricePoints: 25,
+		Stock: 12, PurchaseLimitPerUser: 1, PurchaseLimitHours: 2,
+		SaleStartsAt: &startsAt, Status: model.GoodsStatusOnSale, ExpectedUpdatedAt: &updatedGoods.UpdatedAt,
+	})
+	var moveGroupErr *xerr.Error
+	if !errors.As(err, &moveGroupErr) || moveGroupErr.Code != "invalid_group" {
+		t.Fatalf("expected invalid_group when changing goods group_id, got %v", err)
+	}
+	_, err = service.CreateGroup(context.Background(), admin.ID, AdminGroupInput{
+		AgencyID: agency.ID, Name: strings.Repeat("团", 129), Status: model.MemberStatusNormal,
+	})
+	var badGroupErr *xerr.Error
+	if !errors.As(err, &badGroupErr) || badGroupErr.Code != "invalid_group_name" {
+		t.Fatalf("expected invalid_group_name for oversized name, got %v", err)
+	}
+	_, err = service.CreateGroup(context.Background(), admin.ID, AdminGroupInput{
+		AgencyID: agency.ID, Name: "合法团名", Description: strings.Repeat("说", 513), Status: model.MemberStatusNormal,
+	})
+	if !errors.As(err, &badGroupErr) || badGroupErr.Code != "invalid_group_description" {
+		t.Fatalf("expected invalid_group_description for oversized description, got %v", err)
+	}
+	if err := service.DeleteGroup(context.Background(), admin.ID, secondGroup.ID); err != nil {
+		t.Fatalf("disable second group: %v", err)
 	}
 	var adjustment model.StockMovement
 	if err := db.Where("goods_id = ? AND type = ?", createdGoods.ID, model.StockMovementAdminAdjust).First(&adjustment).Error; err != nil {
@@ -134,7 +165,7 @@ func TestAdminCanManageGroupsInsideAgency(t *testing.T) {
 		t.Fatalf("simulate concurrent exchange: %v", err)
 	}
 	_, err = service.UpdateGoods(context.Background(), admin.ID, updatedGoods.ID, AdminGoodsInput{
-		AgencyID: agency.ID, GroupID: created.ID, Name: "定时商品", PricePoints: 20,
+		AgencyID: agency.ID, GroupID: created.ID, Name: "定时商品改名", PricePoints: 25,
 		Stock: 12, PurchaseLimitPerUser: 1, PurchaseLimitHours: 2,
 		SaleStartsAt: &startsAt, Status: model.GoodsStatusOnSale, ExpectedUpdatedAt: &updatedGoods.UpdatedAt,
 	})
@@ -216,8 +247,8 @@ func TestAdminCanManageGroupsInsideAgency(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list groups: %v", err)
 	}
-	if len(groups) != 1 || groups[0].Status != model.MemberStatusDisabled {
-		t.Fatalf("expected disabled group in admin list, got %+v", groups)
+	if len(groups) != 2 || groups[0].Status != model.MemberStatusDisabled {
+		t.Fatalf("expected disabled groups in admin list, got %+v", groups)
 	}
 }
 

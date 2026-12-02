@@ -1,5 +1,6 @@
 const auth = require('../../utils/auth')
 const operations = require('../../utils/adminOperations')
+const session = require('../../utils/session')
 
 const saleStatuses = [
   { label: '全部状态', value: 'all' },
@@ -69,6 +70,7 @@ function presentSale(item) {
     business_text: ticket ? `${item.ticket_unit_price} 元 × ${item.ticket_count} 张` : '手动积分',
     payment_text: ticket ? (paymentNames[item.payment_method] || '其他') : '积分录入',
     amount_text: ticket ? `¥${item.total_amount}` : '',
+    correction_text: item.correction_status === 'approved' ? '已冲正' : (item.correction_status === 'pending' ? '冲正待审批' : ''),
     user_text: item.user_nickname || `会员 #${item.user_id}`,
     staff_text: item.submitter_name || `工作人员 #${item.submitted_by}`
   })
@@ -107,7 +109,13 @@ Page({
   }, defaultRange()),
 
   onLoad() {
+    this.setData(defaultRange())
     this.loadAdmin()
+  },
+
+  onUnload() {
+    this._unloaded = true
+    this._loadVersion = (this._loadVersion || 0) + 1
   },
 
   onPullDownRefresh() {
@@ -115,7 +123,7 @@ Page({
   },
 
   onReachBottom() {
-    if (this.data.hasMore && !this.data.loadingMore) {
+    if (this.data.hasMore && !this.data.loading && !this.data.loadingMore) {
       this.loadItems(false)
     }
   },
@@ -209,25 +217,42 @@ Page({
   },
 
   loadItems(reset) {
-    if (!this.data.agencyId) {
+    if (!this.data.agencyId || this._unloaded) {
       return Promise.resolve()
     }
+    if (!reset && (this.data.loading || this.data.loadingMore || !this.data.hasMore)) {
+      return Promise.resolve()
+    }
+    const snapshot = session.capture()
+    const version = this._loadVersion = (this._loadVersion || 0) + 1
+    const activeType = this.data.activeType
     const cursor = reset ? 0 : this.data.cursor
-    this.setData(reset ? { loading: true, error: '' } : { loadingMore: true, error: '' })
-    const action = this.data.activeType === 'sales'
+    this.setData(reset ? { loading: true, loadingMore: false, error: '' } : { loadingMore: true, error: '' })
+    const action = activeType === 'sales'
       ? operations.listSales(this.currentParams(cursor))
       : operations.listOrders(this.currentParams(cursor))
     return action
       .then(page => {
-        const next = (page.items || []).map(this.data.activeType === 'sales' ? presentSale : presentOrder)
+        if (this._unloaded || version !== this._loadVersion || activeType !== this.data.activeType || !session.isCurrent(snapshot)) {
+          return
+        }
+        const next = (page.items || []).map(activeType === 'sales' ? presentSale : presentOrder)
         this.setData({
           items: reset ? next : this.data.items.concat(next),
           cursor: page.next_cursor || 0,
           hasMore: !!page.has_more
         })
       })
-      .catch(err => this.showError(err, '业务明细加载失败'))
-      .finally(() => this.setData({ loading: false, loadingMore: false }))
+      .catch(err => {
+        if (!this._unloaded && version === this._loadVersion && err.code !== 'session_changed') {
+          this.showError(err, '业务明细加载失败')
+        }
+      })
+      .finally(() => {
+        if (!this._unloaded && version === this._loadVersion) {
+          this.setData({ loading: false, loadingMore: false })
+        }
+      })
   },
 
   exportCSV() {

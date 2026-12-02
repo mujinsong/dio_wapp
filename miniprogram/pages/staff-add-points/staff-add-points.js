@@ -1,6 +1,7 @@
 const auth = require('../../utils/auth')
 const points = require('../../utils/points')
 const operationRequest = require('../../utils/operationRequest')
+const session = require('../../utils/session')
 
 const MAX_POINTS_PER_GRANT = 100000
 const LARGE_GRANT_CONFIRM_THRESHOLD = 10000
@@ -59,6 +60,10 @@ Page({
 
   onLoad() {
     this.loadMe()
+  },
+
+  onUnload() {
+    this._unloaded = true
   },
 
   loadMe() {
@@ -196,48 +201,50 @@ Page({
     const remark = isQuickMode
       ? (this.data.remark ? `${purchaseRemark}；${this.data.remark}` : purchaseRemark)
       : this.data.remark
+    const payload = Object.freeze({
+      agency_id: group.agency_id,
+      group_id: group.group_id,
+      identity_token: this.data.identityToken,
+      points: pointValue,
+      grant_mode: isQuickMode ? 'ticket' : 'manual',
+      ticket_unit_price: isQuickMode ? ticketPrice : 0,
+      ticket_count: isQuickMode ? ticketCount : 0,
+      payment_method: isQuickMode
+        ? (this.data.paymentMethods[this.data.paymentMethodIndex] || this.data.paymentMethods[0]).value
+        : '',
+      remark
+    })
+    const snapshot = session.capture()
 
     if (pointValue >= LARGE_GRANT_CONFIRM_THRESHOLD) {
-	  const requiresApproval = group.member_role !== 'team_leader'
+      const requiresApproval = group.member_role !== 'team_leader'
       wx.showModal({
-		title: requiresApproval ? '提交大额审批' : '确认大额积分',
-		content: requiresApproval
-		  ? `本次 ${pointValue} 积分将提交团队负责人审批，通过后才会入账。`
-		  : `本次将增加 ${pointValue} 积分，请核对金额和张数。`,
-		confirmText: requiresApproval ? '提交审批' : '确认发放',
+        title: requiresApproval ? '提交大额审批' : '确认大额积分',
+        content: requiresApproval
+          ? `本次 ${pointValue} 积分将提交团队负责人审批，通过后才会入账。`
+          : `本次将增加 ${pointValue} 积分，请核对金额和张数。`,
+        confirmText: requiresApproval ? '提交审批' : '确认发放',
         success: res => {
-          if (res.confirm) {
-            this.grantPoints(group, pointValue, remark)
+          if (res.confirm && !this._unloaded && session.isCurrent(snapshot)) {
+            this.grantPoints(payload, snapshot)
           }
         }
       })
       return
     }
 
-    this.grantPoints(group, pointValue, remark)
+    this.grantPoints(payload, snapshot)
   },
 
-  grantPoints(group, pointValue, remark) {
-    if (this.data.loading) {
+  grantPoints(payload, snapshot = session.capture()) {
+    if (this.data.loading || this._unloaded || !session.isCurrent(snapshot)) {
       return
-    }
-    const payload = {
-      agency_id: group.agency_id,
-      group_id: group.group_id,
-      identity_token: this.data.identityToken,
-      points: pointValue,
-	  grant_mode: this.data.pointMode === 'quick' ? 'ticket' : 'manual',
-	  ticket_unit_price: this.data.pointMode === 'quick' ? Number(this.data.ticketPrice) : 0,
-	  ticket_count: this.data.pointMode === 'quick' ? Number(this.data.ticketCount) : 0,
-	  payment_method: this.data.pointMode === 'quick'
-	    ? this.data.paymentMethods[this.data.paymentMethodIndex].value
-	    : '',
-      remark
     }
     const operation = operationRequest.resolve('points', this.data.pendingGrantRequest, payload)
     this.setData({ loading: true, error: '', result: null, pendingGrantRequest: operation })
     points.staffAddPoints(Object.assign({}, payload, { request_id: operation.id }))
       .then(result => {
+        if (this._unloaded || !session.isCurrent(snapshot)) return
         this.setData({
           result,
           pointValue: '',
@@ -248,27 +255,34 @@ Page({
           rawScanText: '',
           pendingGrantRequest: null
         })
-		wx.showToast({
-		  title: result.pending_approval ? '已提交负责人审批' : '加积分成功',
-		  icon: result.pending_approval ? 'none' : 'success'
-		})
+        wx.showToast({
+          title: result.pending_approval ? '已提交负责人审批' : '加积分成功',
+          icon: result.pending_approval ? 'none' : 'success'
+        })
       })
       .catch(err => {
-		const messages = {
-		  staff_daily_points_limit: '今日积分发放额度不足，请联系管理员',
-		  invalid_ticket_sale: '购券面额或张数不正确',
-		  invalid_payment_method: '请选择正确的收款方式',
-		  points_too_large: `单次最多增加 ${MAX_POINTS_PER_GRANT} 积分`,
-		  qr_token_expired: '用户二维码已过期，请重新扫码',
-		  qr_token_not_found: '用户二维码无效或已经使用',
-		  points_balance_limit: '用户积分余额已达上限'
-		}
-		const message = messages[err && err.code] || err.message || '加积分失败'
+        if (this._unloaded || err.code === 'session_changed') return
+        const messages = {
+          staff_daily_points_limit: '今日积分发放额度不足，请联系管理员',
+          invalid_ticket_sale: '购券面额或张数不正确',
+          invalid_payment_method: '请选择正确的收款方式',
+          points_too_large: `单次最多增加 ${MAX_POINTS_PER_GRANT} 积分`,
+          qr_token_expired: '用户二维码已过期，请重新扫码',
+          qr_token_not_found: '用户二维码无效或已经使用',
+          points_balance_limit: '用户积分余额已达上限',
+          cannot_add_self: '不能给自己发放积分',
+          staff_group_forbidden: '当前团体权限已失效',
+          user_disabled: '该会员账户已停用',
+          invalid_remark: '备注长度不能超过 512 字'
+        }
+        const message = messages[err && err.code] || err.message || '加积分失败'
         this.setData({ error: message })
         wx.showToast({ title: message, icon: 'none' })
       })
       .finally(() => {
-        this.setData({ loading: false })
+        if (!this._unloaded) {
+          this.setData({ loading: false })
+        }
       })
   }
 })

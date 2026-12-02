@@ -388,7 +388,7 @@ func (s *AdminStaffService) protectLastTeamLeader(tx *gorm.DB, member model.Staf
 
 func lockStaffManagementScopeTx(tx *gorm.DB, agencyID uint64, groupID uint64, userID uint64, requireActive bool) error {
 	var group model.IdolGroup
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "agency_id", "status").First(&group, groupID).Error; err != nil {
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "agency_id", "status").First(&group, groupID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return xerr.New(404, "group_not_found", "group not found")
 		}
@@ -399,7 +399,7 @@ func lockStaffManagementScopeTx(tx *gorm.DB, agencyID uint64, groupID uint64, us
 	}
 
 	var user model.User
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "status").First(&user, userID).Error; err != nil {
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "status").First(&user, userID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return xerr.New(404, "user_not_found", "user not found")
 		}

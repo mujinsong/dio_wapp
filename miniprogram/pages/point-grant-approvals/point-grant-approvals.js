@@ -26,7 +26,7 @@ function formatTime(raw) {
   return `${date.getMonth() + 1}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-function presentRequest(item) {
+function presentRequest(item, currentUserId) {
   const statusText = { pending: '待审批', approved: '已批准', rejected: '已驳回' }
   return Object.assign({}, item, {
     target_text: item.user_nickname || `会员 #${item.user_id}`,
@@ -38,7 +38,7 @@ function presentRequest(item) {
     sale_text: item.grant_mode === 'ticket'
       ? `${item.ticket_unit_price} 元 × ${item.ticket_count} 张 · ${paymentText[item.payment_method] || item.payment_method}`
       : '手动积分发放',
-    can_review: item.request_status === 'pending'
+    can_review: item.request_status === 'pending' && (!currentUserId || item.submitted_by !== currentUserId)
   })
 }
 
@@ -66,6 +66,7 @@ function loadReviewGroups(user) {
 
 Page({
   data: {
+    currentUserId: 0,
     reviewGroups: [],
     groupIndex: 0,
     selectedGroupLabel: '',
@@ -108,11 +109,16 @@ Page({
 
   loadIdentity() {
     this.setData({ loading: true, error: '' })
+    let currentUserId = 0
     auth.me()
-      .then(loadReviewGroups)
+      .then(user => {
+        currentUserId = Number(user && user.id) || 0
+        return loadReviewGroups(user)
+      })
       .then(reviewGroups => {
         const group = reviewGroups[0]
         this.setData({
+          currentUserId,
           reviewGroups,
           groupIndex: 0,
           selectedGroupLabel: group ? `${group.agency_name} · ${group.group_name}` : ''
@@ -157,7 +163,7 @@ Page({
     return points.listPointGrantRequests(group.group_id, this.data.activeFilter, append ? this.data.nextCursor : 0, 20)
       .then(page => {
         if (version !== this._requestVersion) return
-        const items = page.items.map(presentRequest)
+        const items = page.items.map(item => presentRequest(item, this.data.currentUserId))
         const requests = append ? this.data.requests.concat(items) : items
         this.setData({ requests, showEmpty: requests.length === 0, nextCursor: page.next_cursor, hasMore: page.has_more })
       })

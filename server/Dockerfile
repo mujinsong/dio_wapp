@@ -1,7 +1,6 @@
 FROM golang:1.26.6-alpine AS build
 
 WORKDIR /src
-RUN apk add --no-cache build-base
 
 COPY go.mod go.sum ./
 RUN go mod download

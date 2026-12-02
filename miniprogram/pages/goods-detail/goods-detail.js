@@ -3,6 +3,26 @@ const operationRequest = require('../../utils/operationRequest')
 const session = require('../../utils/session')
 const exchangeRecovery = require('../../utils/exchangeRecovery')
 
+const DEFINITIVE_EXCHANGE_REJECTIONS = [
+  'invalid_goods',
+  'invalid_expected_price',
+  'invalid_request_id',
+  'goods_not_found',
+  'goods_off_sale',
+  'goods_price_changed',
+  'goods_not_started',
+  'goods_sold_out',
+  'goods_group_unavailable',
+  'purchase_limit_reached',
+  'insufficient_points',
+  'exchange_busy',
+  'user_not_found',
+  'user_disabled',
+  'missing_token',
+  'invalid_token',
+  'rate_limited'
+]
+
 function presentGoods(goods, balance) {
   const soldOut = goods.sold_out || goods.stock <= 0
   const purchaseLimit = Number(goods.purchase_limit_per_user || 0)
@@ -163,6 +183,14 @@ Page({
           limit_reached: goods.purchase_limit_active && goods.purchase_limit_per_user > 0 && result.user_exchange_count >= goods.purchase_limit_per_user,
           points_balance: result.after_points
         })
+        const cachedUser = wx.getStorageSync('user')
+        if (cachedUser && typeof cachedUser === 'object') {
+          const updatedUser = Object.assign({}, cachedUser, { points_balance: result.after_points })
+          wx.setStorageSync('user', updatedUser)
+          if (typeof getApp === 'function' && getApp() && getApp().globalData) {
+            getApp().globalData.user = updatedUser
+          }
+        }
         this.setData({
           balance: result.after_points,
           goods: presentGoods(updatedGoods, result.after_points),
@@ -179,6 +207,10 @@ Page({
       .catch(err => {
         if (this._unloaded || err.code === 'session_changed') return
         if (err.code === 'operation_result_archived') return exchangeRecovery.recover(this, goods.id, operation, snapshot)
+        if (err && DEFINITIVE_EXCHANGE_REJECTIONS.indexOf(err.code) >= 0 && session.isCurrent(snapshot)) {
+          operationRequest.clear('exchange', operation.id, true)
+          this.setData({ pendingExchangeRequest: null })
+        }
         if (err.code === 'goods_price_changed') {
           const message = '商品积分价格已变化，请按新价格重新确认兑换'
           wx.showToast({ title: message, icon: 'none' })

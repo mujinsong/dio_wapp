@@ -136,8 +136,8 @@ func (s *StaffWorkbenchService) Get(ctx context.Context, staffID uint64, agencyI
 		RejectedGrantCount  int64
 	}
 	if err := grantRange().Select(`
-		COALESCE(SUM(CASE WHEN grant_mode = ? AND request_status <> ? THEN 1 ELSE 0 END), 0) AS ticket_sales_count,
-		COALESCE(SUM(CASE WHEN grant_mode = ? AND request_status <> ? THEN total_amount ELSE 0 END), 0) AS ticket_sales_amount,
+		COALESCE(SUM(CASE WHEN grant_mode = ? AND request_status <> ? AND NOT EXISTS (SELECT 1 FROM point_correction_requests AS corrections WHERE corrections.original_grant_request_id = point_grant_requests.id AND corrections.request_status = ?) THEN 1 ELSE 0 END), 0) AS ticket_sales_count,
+		COALESCE(SUM(CASE WHEN grant_mode = ? AND request_status <> ? AND NOT EXISTS (SELECT 1 FROM point_correction_requests AS corrections WHERE corrections.original_grant_request_id = point_grant_requests.id AND corrections.request_status = ?) THEN total_amount ELSE 0 END), 0) AS ticket_sales_amount,
 		COALESCE(SUM(CASE WHEN request_status = ? AND NOT EXISTS (SELECT 1 FROM point_correction_requests AS corrections WHERE corrections.original_grant_request_id = point_grant_requests.id AND corrections.request_status = ?) THEN 1 ELSE 0 END), 0) AS approved_grant_count,
 		COALESCE(SUM(CASE WHEN request_status = ? AND NOT EXISTS (SELECT 1 FROM point_correction_requests AS corrections WHERE corrections.original_grant_request_id = point_grant_requests.id AND corrections.request_status = ?) THEN points ELSE 0 END), 0) AS approved_points,
 		COALESCE(SUM(CASE WHEN request_status = ? AND EXISTS (SELECT 1 FROM point_correction_requests AS corrections WHERE corrections.original_grant_request_id = point_grant_requests.id AND corrections.request_status = ?) THEN 1 ELSE 0 END), 0) AS corrected_grant_count,
@@ -145,8 +145,8 @@ func (s *StaffWorkbenchService) Get(ctx context.Context, staffID uint64, agencyI
 		COALESCE(SUM(CASE WHEN request_status = ? THEN 1 ELSE 0 END), 0) AS pending_grant_count,
 		COALESCE(SUM(CASE WHEN request_status = ? THEN points ELSE 0 END), 0) AS pending_points,
 		COALESCE(SUM(CASE WHEN request_status = ? THEN 1 ELSE 0 END), 0) AS rejected_grant_count`,
-		model.PointGrantModeTicket, model.ApprovalStatusRejected,
-		model.PointGrantModeTicket, model.ApprovalStatusRejected,
+		model.PointGrantModeTicket, model.ApprovalStatusRejected, model.ApprovalStatusApproved,
+		model.PointGrantModeTicket, model.ApprovalStatusRejected, model.ApprovalStatusApproved,
 		model.ApprovalStatusApproved, model.ApprovalStatusApproved,
 		model.ApprovalStatusApproved, model.ApprovalStatusApproved,
 		model.ApprovalStatusApproved, model.ApprovalStatusApproved,
@@ -167,6 +167,7 @@ func (s *StaffWorkbenchService) Get(ctx context.Context, staffID uint64, agencyI
 
 	if err := grantRange().Select("payment_method, COUNT(*) AS sale_count, COALESCE(SUM(total_amount), 0) AS amount").
 		Where("grant_mode = ? AND request_status <> ?", model.PointGrantModeTicket, model.ApprovalStatusRejected).
+		Where("NOT EXISTS (SELECT 1 FROM point_correction_requests AS corrections WHERE corrections.original_grant_request_id = point_grant_requests.id AND corrections.request_status = ?)", model.ApprovalStatusApproved).
 		Group("payment_method").Order("amount DESC, payment_method ASC").Scan(&result.PaymentSummary).Error; err != nil {
 		return StaffWorkbench{}, err
 	}

@@ -1,10 +1,15 @@
 package middleware
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
+
+	"dio_wapp/server/internal/response"
 
 	"github.com/cloudwego/hertz/pkg/app"
 )
@@ -38,5 +43,26 @@ func TestRequestObservabilitySetsCorrelationAndSecurityHeaders(t *testing.T) {
 	}
 	if got := string(requestContext.Response.Header.Peek("X-Content-Type-Options")); got != "nosniff" {
 		t.Fatalf("unexpected content type protection: %q", got)
+	}
+}
+
+func TestRequestObservabilityLogsInternalErrorDetails(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	requestContext := app.NewContext(0)
+	requestContext.Request.Header.Set(requestIDHeader, "err-req-1234")
+	requestContext.Request.Header.SetMethod("POST")
+	requestContext.Request.SetRequestURI("/api/v1/fail")
+	requestContext.SetHandlers([]app.HandlerFunc{
+		RequestObservability(logger),
+		func(_ context.Context, c *app.RequestContext) {
+			response.FromError(c, errors.New("db connection reset"))
+		},
+	})
+	requestContext.Next(context.Background())
+
+	logged := buf.String()
+	if !strings.Contains(logged, "db connection reset") || !strings.Contains(logged, "err-req-1234") {
+		t.Fatalf("expected error details and request_id in log, got %q", logged)
 	}
 }

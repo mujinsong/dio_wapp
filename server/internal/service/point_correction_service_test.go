@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"dio_wapp/server/internal/model"
 	"dio_wapp/server/internal/xerr"
@@ -119,6 +121,37 @@ func TestTeamLeaderCannotApproveOwnCorrection(t *testing.T) {
 	}
 	_, err = fixture.service.ReviewPointCorrection(context.Background(), fixture.staff.ID, request.ID, true, "负责人自审")
 	assertCorrectionErrorCode(t, err, "cannot_review_own_request")
+}
+
+func TestPointCorrectionApprovalHandlesMaxLengthReason(t *testing.T) {
+	fixture := newPointGrantFixture(t, model.StaffRoleStaff)
+	grant, err := fixture.service.SubmitStaffGrant(context.Background(), fixture.staff.ID, StaffGrantInput{
+		AgencyID: fixture.agency.ID, GroupID: fixture.group.ID, IdentityToken: fixture.token,
+		Points: 40, GrantMode: model.PointGrantModeManual, Remark: "人工补录", RequestID: "correction_max_reason_src",
+	})
+	if err != nil {
+		t.Fatalf("create source grant: %v", err)
+	}
+	leader := createCorrectionLeader(t, fixture)
+	maxReason := strings.Repeat("错", MaxPointRemarkRunes)
+	request, err := fixture.service.SubmitPointCorrection(context.Background(), fixture.staff.ID, grant.GrantRequestID, maxReason, "correction_max_reason_01")
+	if err != nil {
+		t.Fatalf("submit max-length reason correction: %v", err)
+	}
+	approved, err := fixture.service.ReviewPointCorrection(context.Background(), leader.ID, request.ID, true, "核对无误")
+	if err != nil {
+		t.Fatalf("approve max-length reason correction: %v", err)
+	}
+	var ledger model.PointLedger
+	if err := fixture.service.db.First(&ledger, approved.CorrectionLedgerID).Error; err != nil {
+		t.Fatalf("load reversal ledger: %v", err)
+	}
+	if utf8.RuneCountInString(ledger.Remark) > MaxPointRemarkRunes {
+		t.Fatalf("ledger remark exceeded max length: %d", utf8.RuneCountInString(ledger.Remark))
+	}
+	if !strings.HasPrefix(ledger.Remark, "积分冲正：") {
+		t.Fatalf("unexpected ledger remark prefix: %q", ledger.Remark)
+	}
 }
 
 func createCorrectionLeader(t *testing.T, fixture pointGrantFixture) model.User {

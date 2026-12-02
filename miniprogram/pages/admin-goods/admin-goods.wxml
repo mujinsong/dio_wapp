@@ -89,7 +89,7 @@
       <view class="field two-cols group-name-row">
         <view>
           <view class="label">团体名称</view>
-          <input class="input" value="{{groupForm.name}}" data-group-field="name" placeholder="例如 星屑少女" bindinput="handleGroupInput" />
+          <input class="input" maxlength="128" value="{{groupForm.name}}" data-group-field="name" placeholder="例如 星屑少女" bindinput="handleGroupInput" />
         </view>
         <view>
           <view class="label">排序</view>
@@ -98,7 +98,7 @@
       </view>
       <view class="field">
         <view class="label">团体说明</view>
-        <input class="input" value="{{groupForm.description}}" data-group-field="description" placeholder="可填写风格或简介" bindinput="handleGroupInput" />
+        <input class="input" maxlength="512" value="{{groupForm.description}}" data-group-field="description" placeholder="可填写风格或简介" bindinput="handleGroupInput" />
       </view>
       <view class="form-actions">
         <view class="form-action reset-action" bindtap="resetGroupForm">清空</view>
@@ -136,7 +136,7 @@
     <view wx:else class="form-panel">
       <view class="field">
         <view class="label">所属团体</view>
-        <picker mode="selector" range="{{productGroups}}" range-key="name" value="{{groupIndex}}" bindchange="handleGroupChange">
+        <picker disabled="{{form.id > 0}}" mode="selector" range="{{productGroups}}" range-key="name" value="{{groupIndex}}" bindchange="handleGroupChange">
           <view class="picker-value">
             <text>{{selectedGroupLabel}}</text>
             <text class="chevron">›</text>

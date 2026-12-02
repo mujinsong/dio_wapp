@@ -3,6 +3,8 @@
 # Local environment
 .env
 server/.env
+deploy/.env.prod
+.codex-attachments/
 
 # Build and dependency caches
 .cache/

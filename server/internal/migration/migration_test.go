@@ -71,7 +71,7 @@ func TestRunAppliesInitialSchemaOnce(t *testing.T) {
 	if err := database.Find(&records).Error; err != nil {
 		t.Fatalf("list migration records: %v", err)
 	}
-	if len(records) != 6 || records[0].Version != 1 || records[0].Name != "initial_schema" || records[1].Version != 2 || records[1].Name != "query_indexes" || records[2].Version != 3 || records[2].Name != "backfill_agency_point_accounts" || records[3].Version != 4 || records[3].Name != "maintenance_indexes" || records[4].Version != 5 || records[4].Name != "idempotency_compaction" || records[5].Name != "exchange_recovery_reference" {
+	if len(records) != 7 || records[0].Version != 1 || records[0].Name != "initial_schema" || records[1].Version != 2 || records[1].Name != "query_indexes" || records[2].Version != 3 || records[2].Name != "backfill_agency_point_accounts" || records[3].Version != 4 || records[3].Name != "maintenance_indexes" || records[4].Version != 5 || records[4].Name != "idempotency_compaction" || records[5].Name != "exchange_recovery_reference" || records[6].Version != 7 || records[6].Name != "reconciliation_indexes" {
 		t.Fatalf("unexpected migration records: %+v", records)
 	}
 
@@ -90,6 +90,8 @@ func TestRunAppliesInitialSchemaOnce(t *testing.T) {
 		{&model.IdentityQRToken{}, "idx_identity_qr_expiry"},
 		{&model.IdempotencyRecord{}, "idx_idempotency_cleanup"},
 		{&model.IdempotencyRecord{}, "idx_idempotency_compaction"},
+		{&model.PointLedger{}, "idx_point_reference_type"},
+		{&model.StockMovement{}, "idx_stock_reference_type"},
 	} {
 		if !database.Migrator().HasIndex(check.model, check.name) {
 			t.Errorf("expected index %s", check.name)

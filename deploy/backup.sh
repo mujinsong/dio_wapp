@@ -29,7 +29,7 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T mysql sh -c \
-  'MYSQL_PWD="$MYSQL_PASSWORD" exec mysqldump -udio_app --single-transaction --quick --routines --triggers --set-gtid-purged=OFF dio_wapp' \
+  'MYSQL_PWD="$MYSQL_PASSWORD" exec mysqldump -udio_app --single-transaction --quick --no-tablespaces --routines --triggers --set-gtid-purged=OFF dio_wapp' \
   > "$raw_file"
 
 if [ ! -s "$raw_file" ]; then

@@ -12,6 +12,7 @@ import (
 	"dio_wapp/server/internal/xerr"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type AuthService struct {
@@ -108,8 +109,13 @@ func (s *AuthService) Login(ctx context.Context, code string) (LoginResult, erro
 				PointsBalance: 0,
 				LastLoginAt:   &now,
 			}
-			if err := tx.Create(&user).Error; err != nil {
+			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&user).Error; err != nil {
 				return err
+			}
+			if user.ID == 0 {
+				if err := tx.Where("open_id = ?", session.OpenID).First(&user).Error; err != nil {
+					return err
+				}
 			}
 		} else if err != nil {
 			return err
@@ -426,7 +432,7 @@ func ensureAdminMember(tx *gorm.DB, userID uint64, agencyID uint64) error {
 		return err
 	}
 
-	return tx.Create(&model.AdminMember{
+	return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&model.AdminMember{
 		AgencyID:    agencyID,
 		UserID:      userID,
 		Status:      model.MemberStatusNormal,
@@ -452,7 +458,7 @@ func ensureStaffMember(tx *gorm.DB, userID uint64, agencyID uint64, groupID uint
 		displayName = "团队负责人"
 		remark = "created from TEAM_LEADER_OPENIDS"
 	}
-	return tx.Create(&model.StaffMember{
+	return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&model.StaffMember{
 		AgencyID:    agencyID,
 		GroupID:     groupID,
 		UserID:      userID,
