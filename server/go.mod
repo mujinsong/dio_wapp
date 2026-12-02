@@ -1,6 +1,6 @@
 module dio_wapp/server
 
-go 1.26.6
+go 1.26.11
 
 require (
 	github.com/cloudwego/hertz v0.10.5
