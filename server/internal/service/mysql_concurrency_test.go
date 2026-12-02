@@ -362,16 +362,16 @@ func TestMySQLAdminAdjustConcurrentSelfAndCrossAdjust(t *testing.T) {
 	errs := concurrently(4, func(i int) error {
 		switch i {
 		case 0:
-			_, err := points.AdjustByAdmin(context.Background(), adminA.ID, goods.AgencyID, adminB.ID, 10, "交叉加分AB", "cross-ab")
+			_, err := points.AdjustByAdmin(context.Background(), adminA.ID, goods.AgencyID, adminB.ID, 10, "交叉加分AB", "cross-adjust-ab")
 			return err
 		case 1:
-			_, err := points.AdjustByAdmin(context.Background(), adminB.ID, goods.AgencyID, adminA.ID, 10, "交叉加分BA", "cross-ba")
+			_, err := points.AdjustByAdmin(context.Background(), adminB.ID, goods.AgencyID, adminA.ID, 10, "交叉加分BA", "cross-adjust-ba")
 			return err
 		case 2:
-			_, err := points.AdjustByAdmin(context.Background(), adminA.ID, goods.AgencyID, adminA.ID, 5, "自调A", "self-a")
+			_, err := points.AdjustByAdmin(context.Background(), adminA.ID, goods.AgencyID, adminA.ID, 5, "自调A", "self-adjust-a")
 			return err
 		default:
-			_, err := points.AdjustByAdmin(context.Background(), adminB.ID, goods.AgencyID, adminB.ID, 5, "自调B", "self-b")
+			_, err := points.AdjustByAdmin(context.Background(), adminB.ID, goods.AgencyID, adminB.ID, 5, "自调B", "self-adjust-b")
 			return err
 		}
 	})
