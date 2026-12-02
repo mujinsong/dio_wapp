@@ -2,6 +2,7 @@ location = /dio_wapp/healthz {
     proxy_pass http://127.0.0.1:8888/healthz;
     proxy_connect_timeout 3s;
     proxy_read_timeout 5s;
+    proxy_hide_header Cache-Control;
     add_header Cache-Control "no-store" always;
 }
 

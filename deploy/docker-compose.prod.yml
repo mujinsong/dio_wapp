@@ -4,6 +4,8 @@ services:
   api:
     build:
       context: ../server
+      args:
+        GOPROXY: ${GOPROXY:-https://goproxy.cn,https://proxy.golang.org,direct}
     restart: unless-stopped
     read_only: true
     cap_drop:
