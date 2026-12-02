@@ -7,6 +7,7 @@ services:
       args:
         GOPROXY: ${GOPROXY:-https://goproxy.cn,https://proxy.golang.org,direct}
     restart: unless-stopped
+    stop_grace_period: 25s
     read_only: true
     cap_drop:
       - ALL
@@ -43,6 +44,11 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
 
   mysql:
     image: mysql:8.4
@@ -63,6 +69,11 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
 
   redis:
     image: redis:8-alpine
@@ -78,6 +89,11 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
 
 volumes:
   dio_wapp_mysql:

@@ -48,7 +48,7 @@
         <view class="avatar-mark">{{user.avatar_text}}</view>
         <view class="user-copy">
           <view class="welcome">{{user.greeting || '你好'}}，{{user.nickname_display}}</view>
-          <view class="member-number">MEMBER NO. {{user.member_no}}</view>
+          <view class="member-number" bindtap="copyMemberNo">MEMBER NO. {{user.member_no}} · 复制</view>
         </view>
       </view>
       <button class="refresh-button" loading="{{loading}}" bindtap="handleRefresh" aria-label="刷新积分">
@@ -73,7 +73,7 @@
       </view>
     </view>
 
-    <view class="section-title">账户</view>
+    <view class="section-title">会员服务</view>
     <view class="action-grid">
       <button class="action-button" bindtap="goIdentityQR">
         <view class="action-icon qr-icon">
@@ -126,140 +126,158 @@
         </view>
         <text class="action-arrow">›</text>
       </button>
+    </view>
 
-      <button wx:if="{{user.is_staff}}" class="action-button" bindtap="goStaffAddPoints">
-        <view class="action-icon staff-icon">
-          <view class="staff-plus-h"></view>
-          <view class="staff-plus-v"></view>
-        </view>
-        <view class="action-copy">
-          <text class="action-title">员工加积分</text>
-          <text class="action-subtitle">扫码用户二维码后录入</text>
-        </view>
-        <text class="action-arrow">›</text>
-      </button>
+    <block wx:if="{{user.is_staff}}">
+      <view class="section-title">现场工作</view>
+      <view class="action-grid">
+        <button class="action-button" bindtap="goStaffAddPoints">
+          <view class="action-icon staff-icon">
+            <view class="staff-plus-h"></view>
+            <view class="staff-plus-v"></view>
+          </view>
+          <view class="action-copy">
+            <text class="action-title">员工加积分</text>
+            <text class="action-subtitle">扫码用户二维码后录入</text>
+          </view>
+          <text class="action-arrow">›</text>
+        </button>
 
-      <button wx:if="{{user.is_staff}}" class="action-button" bindtap="goStaffWorkbench">
-        <view class="action-icon workbench-icon">
-          <view class="workbench-line workbench-a"></view>
-          <view class="workbench-line workbench-b"></view>
-          <view class="workbench-mark">✓</view>
-        </view>
-        <view class="action-copy">
-          <text class="action-title">员工工作台</text>
-          <text class="action-subtitle">查看额度、售券、积分和核销</text>
-        </view>
-        <text class="action-arrow">›</text>
-      </button>
+        <button class="action-button" bindtap="goStaffRedeemOrder">
+          <view class="action-icon redeem-icon">
+            <view class="redeem-scan scan-a"></view>
+            <view class="redeem-scan scan-b"></view>
+            <view class="redeem-check"></view>
+          </view>
+          <view class="action-copy">
+            <text class="action-title">员工核销</text>
+            <text class="action-subtitle">扫码确认兑换订单</text>
+          </view>
+          <text class="action-arrow">›</text>
+        </button>
 
-	  <button wx:if="{{user.is_team_leader || user.is_admin}}" class="action-button" bindtap="goPointGrantApprovals">
-		<view class="action-icon adjust-icon">
-		  <text class="adjust-symbol">✓</text>
-		</view>
-		<view class="action-copy">
-		  <text class="action-title">积分审批</text>
-		  <text class="action-subtitle">审批本团队大额积分申请</text>
-		</view>
-		<text class="action-arrow">›</text>
-	  </button>
+        <button class="action-button" bindtap="goStaffWorkbench">
+          <view class="action-icon workbench-icon">
+            <view class="workbench-line workbench-a"></view>
+            <view class="workbench-line workbench-b"></view>
+            <view class="workbench-mark">✓</view>
+          </view>
+          <view class="action-copy">
+            <text class="action-title">员工工作台</text>
+            <text class="action-subtitle">查看额度、售券、积分和核销</text>
+          </view>
+          <text class="action-arrow">›</text>
+        </button>
 
-      <button wx:if="{{user.is_staff || user.is_admin}}" class="action-button" bindtap="goPointCorrections">
-        <view class="action-icon correction-icon"><text class="correction-symbol">↶</text></view>
-        <view class="action-copy">
-          <text class="action-title">积分冲正</text>
-          <text class="action-subtitle">申请或审批错误积分冲正</text>
-        </view>
-        <text class="action-arrow">›</text>
-      </button>
+        <button class="action-button" bindtap="goStaffGoods">
+          <view class="action-icon admin-goods-icon">
+            <view class="admin-shelf shelf-a"></view>
+            <view class="admin-shelf shelf-b"></view>
+            <view class="admin-box"></view>
+          </view>
+          <view class="action-copy">
+            <text class="action-title">{{user.is_team_leader ? '团队商品' : '商品申请'}}</text>
+            <text class="action-subtitle">{{user.is_team_leader ? '直接管理商品并审批申请' : '管理所属团体的商品'}}</text>
+          </view>
+          <text class="action-arrow">›</text>
+        </button>
+      </view>
+    </block>
 
-      <button wx:if="{{user.is_staff}}" class="action-button" bindtap="goStaffRedeemOrder">
-        <view class="action-icon redeem-icon">
-          <view class="redeem-scan scan-a"></view>
-          <view class="redeem-scan scan-b"></view>
-          <view class="redeem-check"></view>
-        </view>
-        <view class="action-copy">
-          <text class="action-title">员工核销</text>
-          <text class="action-subtitle">扫码确认兑换订单</text>
-        </view>
-        <text class="action-arrow">›</text>
-      </button>
+    <block wx:if="{{user.is_team_leader || user.is_staff || user.is_admin}}">
+      <view class="section-title">审批与冲正</view>
+      <view class="action-grid">
+        <button wx:if="{{user.is_team_leader || user.is_admin}}" class="action-button" bindtap="goPointGrantApprovals">
+          <view class="action-icon adjust-icon">
+            <text class="adjust-symbol">✓</text>
+          </view>
+          <view class="action-copy">
+            <text class="action-title">积分审批</text>
+            <text class="action-subtitle">审批本团队大额积分申请</text>
+          </view>
+          <text class="action-arrow">›</text>
+        </button>
 
-      <button wx:if="{{user.is_staff}}" class="action-button" bindtap="goStaffGoods">
-        <view class="action-icon admin-goods-icon">
-          <view class="admin-shelf shelf-a"></view>
-          <view class="admin-shelf shelf-b"></view>
-          <view class="admin-box"></view>
-        </view>
-        <view class="action-copy">
-          <text class="action-title">{{user.is_team_leader ? '团队商品' : '商品申请'}}</text>
-          <text class="action-subtitle">{{user.is_team_leader ? '直接管理商品并审批申请' : '管理所属团体的商品'}}</text>
-        </view>
-        <text class="action-arrow">›</text>
-      </button>
+        <button wx:if="{{user.is_staff || user.is_admin}}" class="action-button" bindtap="goPointCorrections">
+          <view class="action-icon correction-icon"><text class="correction-symbol">↶</text></view>
+          <view class="action-copy">
+            <text class="action-title">积分冲正</text>
+            <text class="action-subtitle">申请或审批错误积分冲正</text>
+          </view>
+          <text class="action-arrow">›</text>
+        </button>
+      </view>
+    </block>
 
-      <button wx:if="{{user.is_admin}}" class="action-button" bindtap="goAdminGoods">
-        <view class="action-icon admin-goods-icon">
-          <view class="admin-shelf shelf-a"></view>
-          <view class="admin-shelf shelf-b"></view>
-          <view class="admin-box"></view>
-        </view>
-        <view class="action-copy">
-          <text class="action-title">团体与商品</text>
-          <text class="action-subtitle">维护团体和兑换商品</text>
-        </view>
-        <text class="action-arrow">›</text>
-      </button>
+    <block wx:if="{{user.is_admin}}">
+      <view class="section-title">事务管理</view>
+      <view class="action-grid">
+        <button class="action-button" bindtap="goAdminGoods">
+          <view class="action-icon admin-goods-icon">
+            <view class="admin-shelf shelf-a"></view>
+            <view class="admin-shelf shelf-b"></view>
+            <view class="admin-box"></view>
+          </view>
+          <view class="action-copy">
+            <text class="action-title">团体与商品</text>
+            <text class="action-subtitle">维护团体和兑换商品</text>
+          </view>
+          <text class="action-arrow">›</text>
+        </button>
 
-      <button wx:if="{{user.is_admin}}" class="action-button" bindtap="goAdminStaff">
-        <view class="action-icon profile-icon">
-          <view class="person-head"></view>
-          <view class="person-body"></view>
-        </view>
-        <view class="action-copy">
-          <text class="action-title">人员管理</text>
-          <text class="action-subtitle">配置团队成员和负责人</text>
-        </view>
-        <text class="action-arrow">›</text>
-      </button>
+        <button class="action-button" bindtap="goAdminStaff">
+          <view class="action-icon profile-icon">
+            <view class="person-head"></view>
+            <view class="person-body"></view>
+          </view>
+          <view class="action-copy">
+            <text class="action-title">人员管理</text>
+            <text class="action-subtitle">配置团队成员和负责人</text>
+          </view>
+          <text class="action-arrow">›</text>
+        </button>
 
-      <button wx:if="{{user.is_admin}}" class="action-button" bindtap="goAdminPoints">
-        <view class="action-icon adjust-icon">
-          <text class="adjust-symbol">±</text>
-        </view>
-        <view class="action-copy">
-          <text class="action-title">积分纠错</text>
-          <text class="action-subtitle">查询会员并修正异常积分</text>
-        </view>
-        <text class="action-arrow">›</text>
-      </button>
+        <button class="action-button" bindtap="goAdminPoints">
+          <view class="action-icon adjust-icon">
+            <text class="adjust-symbol">±</text>
+          </view>
+          <view class="action-copy">
+            <text class="action-title">积分纠错</text>
+            <text class="action-subtitle">查询会员并修正异常积分</text>
+          </view>
+          <text class="action-arrow">›</text>
+        </button>
 
-      <button wx:if="{{user.is_admin}}" class="action-button" bindtap="goAdminReport">
-        <view class="action-icon report-icon">
-          <view class="report-bar report-a"></view>
-          <view class="report-bar report-b"></view>
-          <view class="report-bar report-c"></view>
-        </view>
-        <view class="action-copy">
-          <text class="action-title">经营概览</text>
-          <text class="action-subtitle">查看购券、积分、兑换和库存</text>
-        </view>
-        <text class="action-arrow">›</text>
-      </button>
+        <button class="action-button" bindtap="goAdminReport">
+          <view class="action-icon report-icon">
+            <view class="report-bar report-a"></view>
+            <view class="report-bar report-b"></view>
+            <view class="report-bar report-c"></view>
+          </view>
+          <view class="action-copy">
+            <text class="action-title">经营概览</text>
+            <text class="action-subtitle">查看购券、积分、兑换和库存</text>
+          </view>
+          <text class="action-arrow">›</text>
+        </button>
 
-      <button wx:if="{{user.is_admin}}" class="action-button" bindtap="goAdminOperations">
-        <view class="action-icon operations-icon">
-          <view class="operations-line operations-a"></view>
-          <view class="operations-line operations-b"></view>
-          <view class="operations-line operations-c"></view>
-        </view>
-        <view class="action-copy">
-          <text class="action-title">业务明细</text>
-          <text class="action-subtitle">查询并导出售券和兑换记录</text>
-        </view>
-        <text class="action-arrow">›</text>
-      </button>
+        <button class="action-button" bindtap="goAdminOperations">
+          <view class="action-icon operations-icon">
+            <view class="operations-line operations-a"></view>
+            <view class="operations-line operations-b"></view>
+            <view class="operations-line operations-c"></view>
+          </view>
+          <view class="action-copy">
+            <text class="action-title">业务明细</text>
+            <text class="action-subtitle">查询并导出售券和兑换记录</text>
+          </view>
+          <text class="action-arrow">›</text>
+        </button>
+      </view>
+    </block>
 
+    <view class="section-title">账户设置</view>
+    <view class="action-grid">
       <button class="action-button" bindtap="goProfile">
         <view class="action-icon profile-icon">
           <view class="person-head"></view>

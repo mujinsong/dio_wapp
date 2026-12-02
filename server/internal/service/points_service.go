@@ -178,18 +178,8 @@ func (s *PointsService) AdjustByAdmin(ctx context.Context, operatorID uint64, ag
 		if err != nil {
 			return err
 		}
-		isAdmin, err := activeAdminAgencyTx(tx, operatorID, agencyID)
+		user, err := lockAdminAndTargetUserTx(tx, operatorID, agencyID, userID)
 		if err != nil {
-			return err
-		}
-		if !isAdmin {
-			return xerr.New(403, "admin_forbidden", "admin no longer has permission for this agency")
-		}
-		var user model.User
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, userID).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return xerr.New(404, "user_not_found", "user not found")
-			}
 			return err
 		}
 		account, err := lockAgencyPointAccount(tx, agencyID, userID)

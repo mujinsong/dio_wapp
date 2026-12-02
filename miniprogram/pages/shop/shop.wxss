@@ -123,6 +123,85 @@
   color: #f7c948;
 }
 
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  margin-top: 18rpx;
+}
+
+.search-wrap {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  height: 68rpx;
+  border: 1rpx solid #dfe4ec;
+  border-radius: 8rpx;
+  background: #ffffff;
+  padding: 0 18rpx;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 68rpx;
+  color: #172033;
+  font-size: 25rpx;
+}
+
+.search-clear {
+  flex: 0 0 auto;
+  padding-left: 14rpx;
+  color: #8a94a5;
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+.filter-chip {
+  flex: 0 0 auto;
+  width: auto;
+  height: 68rpx;
+  margin: 0;
+  padding: 0 22rpx;
+  border: 1rpx solid #dfe4ec;
+  border-radius: 8rpx;
+  background: #ffffff;
+  color: #475467;
+  font-size: 24rpx;
+  font-weight: 800;
+  line-height: 66rpx;
+}
+
+.filter-chip::after {
+  border: 0;
+}
+
+.filter-chip.active {
+  border-color: #15736d;
+  background: #e9f8f6;
+  color: #15736d;
+}
+
+.reset-filter-button {
+  display: inline-block;
+  width: auto;
+  height: 64rpx;
+  margin-top: 22rpx;
+  padding: 0 28rpx;
+  border: 1rpx solid #dfe4ec;
+  border-radius: 8rpx;
+  background: #ffffff;
+  color: #172033;
+  font-size: 25rpx;
+  font-weight: 800;
+  line-height: 62rpx;
+}
+
+.reset-filter-button::after {
+  border: 0;
+}
+
 .empty-panel {
   margin-top: 28rpx;
   border: 1rpx solid #e5eaf2;
@@ -279,6 +358,11 @@
 .goods-meta .limit-label {
   background: #fef3f2;
   color: #b42318;
+}
+
+.goods-meta .stock-low {
+  background: #fff4d6;
+  color: #b54708;
 }
 
 .exchange-button {

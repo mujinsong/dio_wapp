@@ -184,6 +184,9 @@ func (s *PointsService) ReviewPointCorrection(ctx context.Context, reviewerID ui
 	if initial.SubmittedBy == reviewerID {
 		return PointCorrectionRequestDTO{}, xerr.New(403, "cannot_review_own_request", "reviewer cannot review own correction request")
 	}
+	if initial.UserID == reviewerID {
+		return PointCorrectionRequestDTO{}, xerr.New(403, "cannot_review_own_request", "reviewer cannot review a point correction targeting themselves")
+	}
 
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var correction model.PointCorrectionRequest
@@ -194,7 +197,7 @@ func (s *PointsService) ReviewPointCorrection(ctx context.Context, reviewerID ui
 		if err != nil {
 			return err
 		}
-		if (!isAdmin && !isLeader) || correction.SubmittedBy == reviewerID {
+		if (!isAdmin && !isLeader) || correction.SubmittedBy == reviewerID || correction.UserID == reviewerID {
 			return xerr.New(403, "point_grant_review_forbidden", "reviewer no longer has permission for this group")
 		}
 		if correction.RequestStatus != model.ApprovalStatusPending {

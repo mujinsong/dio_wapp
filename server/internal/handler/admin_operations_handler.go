@@ -71,6 +71,11 @@ func adminOperationRequest(c *app.RequestContext) (uint64, service.AdminOperatio
 		response.Error(c, consts.StatusBadRequest, "invalid_agency", "agency_id is invalid")
 		return 0, service.AdminOperationFilter{}, false
 	}
+	groupID, err := parseUintQuery(c, "group_id")
+	if err != nil {
+		response.Error(c, consts.StatusBadRequest, "invalid_group", "group_id is invalid")
+		return 0, service.AdminOperationFilter{}, false
+	}
 	cursor, err := parseUintQuery(c, "cursor")
 	if err != nil {
 		response.Error(c, consts.StatusBadRequest, "invalid_pagination", "cursor is invalid")
@@ -87,6 +92,7 @@ func adminOperationRequest(c *app.RequestContext) (uint64, service.AdminOperatio
 	}
 	return operatorID, service.AdminOperationFilter{
 		AgencyID: agencyID,
+		GroupID:  groupID,
 		DateFrom: strings.TrimSpace(c.Query("date_from")),
 		DateTo:   strings.TrimSpace(c.Query("date_to")),
 		Status:   strings.TrimSpace(c.Query("status")),

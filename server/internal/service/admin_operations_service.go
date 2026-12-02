@@ -25,6 +25,7 @@ type AdminOperationsService struct {
 
 type AdminOperationFilter struct {
 	AgencyID uint64
+	GroupID  uint64
 	DateFrom string
 	DateTo   string
 	Status   string
@@ -98,7 +99,7 @@ func NewAdminOperationsService(db *gorm.DB, authService *AuthService) *AdminOper
 }
 
 func (s *AdminOperationsService) ListSales(ctx context.Context, operatorID uint64, filter AdminOperationFilter) (AdminSalePage, error) {
-	from, to, limit, err := s.validateFilter(ctx, operatorID, &filter, true)
+	from, to, limit, err := s.validateFilter(ctx, operatorID, &filter, true, false)
 	if err != nil {
 		return AdminSalePage{}, err
 	}
@@ -116,7 +117,7 @@ func (s *AdminOperationsService) ListSales(ctx context.Context, operatorID uint6
 }
 
 func (s *AdminOperationsService) ListOrders(ctx context.Context, operatorID uint64, filter AdminOperationFilter) (AdminOrderPage, error) {
-	from, to, limit, err := s.validateFilter(ctx, operatorID, &filter, false)
+	from, to, limit, err := s.validateFilter(ctx, operatorID, &filter, false, false)
 	if err != nil {
 		return AdminOrderPage{}, err
 	}
@@ -140,7 +141,7 @@ func (s *AdminOperationsService) ExportCSV(ctx context.Context, operatorID uint6
 	if exportType != "sales" && exportType != "orders" {
 		return AdminCSVExport{}, xerr.New(400, "invalid_export_type", "export type must be sales or orders")
 	}
-	from, to, _, err := s.validateFilter(ctx, operatorID, &filter, exportType == "sales")
+	from, to, _, err := s.validateFilter(ctx, operatorID, &filter, exportType == "sales", true)
 	if err != nil {
 		return AdminCSVExport{}, err
 	}
@@ -174,7 +175,7 @@ func (s *AdminOperationsService) ExportCSV(ctx context.Context, operatorID uint6
 	return AdminCSVExport{Filename: filename, Content: buffer.Bytes()}, nil
 }
 
-func (s *AdminOperationsService) validateFilter(ctx context.Context, operatorID uint64, filter *AdminOperationFilter, sales bool) (time.Time, time.Time, int, error) {
+func (s *AdminOperationsService) validateFilter(ctx context.Context, operatorID uint64, filter *AdminOperationFilter, sales bool, allowExport bool) (time.Time, time.Time, int, error) {
 	if filter.AgencyID == 0 {
 		return time.Time{}, time.Time{}, 0, xerr.New(400, "invalid_agency", "agency_id is required")
 	}
@@ -208,7 +209,11 @@ func (s *AdminOperationsService) validateFilter(ctx context.Context, operatorID 
 	if limit <= 0 {
 		limit = 20
 	}
-	if limit > 100 && limit != maxAdminOperationExportRows {
+	if allowExport {
+		if limit > maxAdminOperationExportRows {
+			limit = maxAdminOperationExportRows
+		}
+	} else if limit > 100 {
 		limit = 100
 	}
 	return from, to, limit, nil
@@ -222,12 +227,19 @@ func (s *AdminOperationsService) querySales(ctx context.Context, filter AdminOpe
 		Joins("JOIN users AS submitter ON submitter.id = grants.submitted_by").
 		Joins("LEFT JOIN staff_members ON staff_members.user_id = grants.submitted_by AND staff_members.agency_id = grants.agency_id AND staff_members.group_id = grants.group_id").
 		Where("grants.agency_id = ? AND grants.created_at >= ? AND grants.created_at < ?", filter.AgencyID, from, to)
+	if filter.GroupID > 0 {
+		query = query.Where("grants.group_id = ?", filter.GroupID)
+	}
 	if filter.Status != "all" {
 		query = query.Where("grants.request_status = ?", filter.Status)
 	}
 	if filter.Keyword != "" {
 		keyword := escapeLikePattern(filter.Keyword)
-		query = query.Where("COALESCE(grants.sale_no, '') LIKE ? ESCAPE '!' OR target.nickname LIKE ? ESCAPE '!' OR submitter.nickname LIKE ? ESCAPE '!' OR staff_members.display_name LIKE ? ESCAPE '!'", keyword, keyword, keyword, keyword)
+		if userID, ok := parsePositiveUserID(filter.Keyword); ok {
+			query = query.Where("grants.user_id = ? OR COALESCE(grants.sale_no, '') LIKE ? ESCAPE '!' OR idol_groups.name LIKE ? ESCAPE '!' OR target.nickname LIKE ? ESCAPE '!' OR submitter.nickname LIKE ? ESCAPE '!' OR staff_members.display_name LIKE ? ESCAPE '!'", userID, keyword, keyword, keyword, keyword, keyword)
+		} else {
+			query = query.Where("COALESCE(grants.sale_no, '') LIKE ? ESCAPE '!' OR idol_groups.name LIKE ? ESCAPE '!' OR target.nickname LIKE ? ESCAPE '!' OR submitter.nickname LIKE ? ESCAPE '!' OR staff_members.display_name LIKE ? ESCAPE '!'", keyword, keyword, keyword, keyword, keyword)
+		}
 	}
 	if filter.Cursor > 0 {
 		query = query.Where("grants.id < ?", filter.Cursor)
@@ -245,12 +257,19 @@ func (s *AdminOperationsService) queryOrders(ctx context.Context, filter AdminOp
 		Joins("LEFT JOIN users AS redeemer ON redeemer.id = orders.redeemed_by").
 		Joins("LEFT JOIN staff_members ON staff_members.user_id = orders.redeemed_by AND staff_members.agency_id = orders.agency_id AND staff_members.group_id = orders.group_id").
 		Where("orders.agency_id = ? AND orders.created_at >= ? AND orders.created_at < ?", filter.AgencyID, from, to)
+	if filter.GroupID > 0 {
+		query = query.Where("orders.group_id = ?", filter.GroupID)
+	}
 	if filter.Status != "all" {
 		query = query.Where("orders.status = ?", filter.Status)
 	}
 	if filter.Keyword != "" {
 		keyword := escapeLikePattern(filter.Keyword)
-		query = query.Where("orders.order_no LIKE ? ESCAPE '!' OR orders.goods_name LIKE ? ESCAPE '!' OR users.nickname LIKE ? ESCAPE '!'", keyword, keyword, keyword)
+		if userID, ok := parsePositiveUserID(filter.Keyword); ok {
+			query = query.Where("orders.user_id = ? OR orders.order_no LIKE ? ESCAPE '!' OR orders.goods_name LIKE ? ESCAPE '!' OR idol_groups.name LIKE ? ESCAPE '!' OR users.nickname LIKE ? ESCAPE '!' OR redeemer.nickname LIKE ? ESCAPE '!' OR staff_members.display_name LIKE ? ESCAPE '!'", userID, keyword, keyword, keyword, keyword, keyword, keyword)
+		} else {
+			query = query.Where("orders.order_no LIKE ? ESCAPE '!' OR orders.goods_name LIKE ? ESCAPE '!' OR idol_groups.name LIKE ? ESCAPE '!' OR users.nickname LIKE ? ESCAPE '!' OR redeemer.nickname LIKE ? ESCAPE '!' OR staff_members.display_name LIKE ? ESCAPE '!'", keyword, keyword, keyword, keyword, keyword, keyword)
+		}
 	}
 	if filter.Cursor > 0 {
 		query = query.Where("orders.id < ?", filter.Cursor)
@@ -258,6 +277,20 @@ func (s *AdminOperationsService) queryOrders(ctx context.Context, filter AdminOp
 	var items []AdminOrderRecord
 	err := query.Order("orders.id DESC").Limit(limit).Scan(&items).Error
 	return items, err
+}
+
+func parsePositiveUserID(raw string) (uint64, bool) {
+	trimmed := strings.TrimPrefix(strings.TrimSpace(raw), "#")
+	if trimmed == "" {
+		return 0, false
+	}
+	for _, ch := range trimmed {
+		if ch < '0' || ch > '9' {
+			return 0, false
+		}
+	}
+	id, err := strconv.ParseUint(trimmed, 10, 64)
+	return id, err == nil && id > 0
 }
 
 func escapeLikePattern(keyword string) string {

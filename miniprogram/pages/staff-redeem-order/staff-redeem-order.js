@@ -46,6 +46,19 @@ Page({
     error: ''
   },
 
+  onLoad(options) {
+    if (options && options.token) {
+      let decoded = options.token
+      try {
+        decoded = decodeURIComponent(options.token)
+      } catch (_) {}
+      this.setData({
+        rawScanText: decoded,
+        redeemToken: normalizeToken(decoded)
+      })
+    }
+  },
+
   handleTokenInput(event) {
     const rawScanText = event.detail.value || ''
     this.setData({
@@ -61,7 +74,20 @@ Page({
       onlyFromCamera: true,
       scanType: ['qrCode'],
       success: res => {
-        const rawScanText = res.result || ''
+        const rawScanText = (res.result || '').trim()
+        if (rawScanText.indexOf('dio_identity:') === 0) {
+          wx.showModal({
+            title: '识别到会员积分码',
+            content: '该二维码是会员加积分用的身份码，是否立即前往加积分页？',
+            confirmText: '前往加积分',
+            success: modal => {
+              if (modal.confirm) {
+                wx.redirectTo({ url: `/pages/staff-add-points/staff-add-points?token=${encodeURIComponent(rawScanText)}` })
+              }
+            }
+          })
+          return
+        }
         this.setData({
           rawScanText,
           redeemToken: normalizeToken(rawScanText),

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"sync"
 	"time"
 
 	"dio_wapp/server/internal/config"
@@ -21,6 +22,12 @@ func main() {
 	if err := cfg.Validate(); err != nil {
 		log.Fatalf("invalid configuration: %v", err)
 	}
+	if cfg.OrderExpiryScan <= 0 {
+		cfg.OrderExpiryScan = time.Minute
+	}
+	if cfg.MaintenanceScan <= 0 {
+		cfg.MaintenanceScan = time.Hour
+	}
 
 	gormDB, err := db.Open(cfg.MySQLDSN)
 	if err != nil {
@@ -30,15 +37,17 @@ func main() {
 		defer sqlDB.Close()
 	}
 
-	if err := migration.Run(context.Background(), gormDB); err != nil {
+	startupCtx, cancelStartup := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancelStartup()
+	if err := migration.Run(startupCtx, gormDB); err != nil {
 		log.Fatalf("database migration: %v", err)
 	}
-	agency, err := service.EnsureSingleAgency(context.Background(), gormDB, cfg.DefaultAgencyName)
+	agency, err := service.EnsureSingleAgency(startupCtx, gormDB, cfg.DefaultAgencyName)
 	if err != nil {
 		log.Fatalf("ensure single agency: %v", err)
 	}
 	if cfg.AppEnv == "local" {
-		if err := service.EnsureLocalDemoGoods(context.Background(), gormDB, cfg.DefaultAgencyName); err != nil {
+		if err := service.EnsureLocalDemoGoods(startupCtx, gormDB, cfg.DefaultAgencyName); err != nil {
 			log.Fatalf("seed demo goods: %v", err)
 		}
 	}
@@ -54,35 +63,46 @@ func main() {
 	var rateStore middleware.DistributedRateStore
 	if cfg.RedisEnabled {
 		locker := redislock.New(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB)
+		defer locker.Close()
+		rateStore = locker
+		shopService = service.NewShopServiceWithAgencyLocker(gormDB, agency.ID, locker, cfg.ExchangeLockTTL, cfg.ExchangeLockWait)
+		shopService.SetOrderRedeemTTL(cfg.OrderRedeemTTL)
 		pingCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		pingErr := locker.Ping(pingCtx)
 		cancel()
 		if pingErr != nil {
-			log.Printf("redis unavailable, exchange will use MySQL locks only: %v", pingErr)
-			_ = locker.Close()
+			log.Printf("redis initially unavailable (%v); will degrade to MySQL/local limits and auto-reconnect: %s", pingErr, cfg.RedisAddr)
 		} else {
-			defer locker.Close()
-			rateStore = locker
-			shopService = service.NewShopServiceWithAgencyLocker(gormDB, agency.ID, locker, cfg.ExchangeLockTTL, cfg.ExchangeLockWait)
-			shopService.SetOrderRedeemTTL(cfg.OrderRedeemTTL)
 			log.Printf("redis exchange lock enabled: %s", cfg.RedisAddr)
 		}
 	}
-	if err := shopService.BackfillOrderExpirations(context.Background()); err != nil {
+	if err := shopService.BackfillOrderExpirations(startupCtx); err != nil {
 		log.Fatalf("backfill order expirations: %v", err)
 	}
-	if _, err := shopService.ExpirePendingOrders(context.Background(), time.Now(), 500); err != nil {
+	if _, err := shopService.ExpirePendingOrders(startupCtx, time.Now(), 500); err != nil {
 		log.Printf("initial pending order expiration: %v", err)
 	}
 	maintenanceService := service.NewMaintenanceService(gormDB)
-	if cleaned, err := maintenanceService.CleanupExpiredData(context.Background(), time.Now(), cfg.IdempotencyRetention, 1000); err != nil {
+	if cleaned, err := maintenanceService.CleanupExpiredData(startupCtx, time.Now(), cfg.IdempotencyRetention, 1000); err != nil {
 		log.Printf("initial maintenance cleanup: %v", err)
 	} else if cleaned.IdentityTokensDeleted > 0 || cleaned.IdempotencyCompacted > 0 {
 		log.Printf("maintenance cleanup: identity_tokens=%d idempotency_compacted=%d", cleaned.IdentityTokensDeleted, cleaned.IdempotencyCompacted)
 	}
+
 	workerCtx, stopWorker := context.WithCancel(context.Background())
-	defer stopWorker()
+	var workerWG sync.WaitGroup
+	var stopOnce sync.Once
+	shutdownWorkers := func() {
+		stopOnce.Do(func() {
+			stopWorker()
+			workerWG.Wait()
+		})
+	}
+	defer shutdownWorkers()
+
+	workerWG.Add(1)
 	go func() {
+		defer workerWG.Done()
 		ticker := time.NewTicker(cfg.OrderExpiryScan)
 		defer ticker.Stop()
 		for {
@@ -93,13 +113,15 @@ func main() {
 				scanCtx, cancel := context.WithTimeout(workerCtx, 30*time.Second)
 				_, err := shopService.ExpirePendingOrders(scanCtx, now, 200)
 				cancel()
-				if err != nil {
+				if err != nil && workerCtx.Err() == nil {
 					log.Printf("expire pending orders: %v", err)
 				}
 			}
 		}
 	}()
+	workerWG.Add(1)
 	go func() {
+		defer workerWG.Done()
 		ticker := time.NewTicker(cfg.MaintenanceScan)
 		defer ticker.Stop()
 		for {
@@ -110,7 +132,7 @@ func main() {
 				scanCtx, cancel := context.WithTimeout(workerCtx, 30*time.Second)
 				cleaned, err := maintenanceService.CleanupExpiredData(scanCtx, now, cfg.IdempotencyRetention, 1000)
 				cancel()
-				if err != nil {
+				if err != nil && workerCtx.Err() == nil {
 					log.Printf("maintenance cleanup: %v", err)
 				} else if cleaned.IdentityTokensDeleted > 0 || cleaned.IdempotencyCompacted > 0 {
 					log.Printf("maintenance cleanup: identity_tokens=%d idempotency_compacted=%d", cleaned.IdentityTokensDeleted, cleaned.IdempotencyCompacted)
@@ -118,6 +140,7 @@ func main() {
 			}
 		}
 	}()
+
 	shopHandler := handler.NewShopHandler(shopService)
 	adminGoodsService := service.NewAdminGoodsService(gormDB, authService)
 	adminGoodsHandler := handler.NewAdminGoodsHandler(adminGoodsService)
@@ -133,5 +156,8 @@ func main() {
 	adminOperationsHandler := handler.NewAdminOperationsHandler(adminOperationsService)
 
 	app := router.New(cfg, gormDB, authHandler, pointsHandler, shopHandler, adminGoodsHandler, adminStaffHandler, goodsApprovalHandler, adminReportHandler, staffWorkbenchHandler, adminOperationsHandler, jwtManager, authService, rateStore)
+	app.OnShutdown = append(app.OnShutdown, func(context.Context) {
+		shutdownWorkers()
+	})
 	app.Spin()
 }

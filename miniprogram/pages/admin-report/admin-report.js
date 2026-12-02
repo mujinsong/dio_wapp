@@ -115,6 +115,7 @@ Page({
           issueCount: state.issueCount + issues.length,
           issues: state.issues.concat(issues).slice(0, 200),
           done: nextKind >= kinds.length,
+          currentPhase: nextKind < kinds.length ? names[kinds[nextKind]] : '',
           checkedAt: formatTime(page.checked_at)
         })
         this.setData({ reconciliation: state })
@@ -219,6 +220,38 @@ Page({
       return
     }
     this.loadReport()
+  },
+
+  selectPresetDays(event) {
+    const days = Number(event.currentTarget.dataset.days || 1)
+    const end = new Date()
+    const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - Math.max(0, days - 1))
+    this.setData({
+      dateFrom: dateText(start),
+      dateTo: dateText(end),
+      maxDate: dateText(end)
+    })
+    this.loadReport()
+  },
+
+  goPendingGrants() {
+    wx.navigateTo({ url: '/pages/point-grant-approvals/point-grant-approvals' })
+  },
+
+  goLowStockGoods() {
+    wx.navigateTo({ url: '/pages/admin-goods/admin-goods?filter=low_stock' })
+  },
+
+  openIssue(event) {
+    const kind = event.currentTarget.dataset.kind
+    const id = Number(event.currentTarget.dataset.id || 0)
+    if (kind === 'accounts' && id > 0) {
+      wx.navigateTo({ url: `/pages/admin-points/admin-points?user_id=${id}` })
+    } else if (kind === 'stock') {
+      wx.navigateTo({ url: '/pages/admin-goods/admin-goods' })
+    } else if (kind === 'orders') {
+      wx.navigateTo({ url: '/pages/admin-operations/admin-operations' })
+    }
   },
 
   showError(err, fallback) {

@@ -50,14 +50,15 @@
     <view wx:if="{{ledgers.length}}" class="history-list">
       <view wx:for="{{ledgers}}" wx:key="id" class="history-row">
         <view class="history-main">
-          <view class="history-title">{{item.type_text}}</view>
-          <view class="history-meta">{{item.time_text}} · {{item.operator_text}}</view>
+          <view class="history-title">{{item.type_text}}{{item.group_text}}</view>
+          <view class="history-meta">{{item.time_text}} · {{item.operator_text}}{{item.balance_trail ? ' · ' + item.balance_trail : ''}}</view>
           <view class="history-meta">{{item.remark_text}}</view>
         </view>
         <view class="{{item.delta_class}}">{{item.delta_text}}</view>
       </view>
     </view>
     <view wx:else class="empty-history">该会员暂无积分流水</view>
+    <button wx:if="{{ledgerHasMore || loadingMoreLedgers}}" class="secondary-button" loading="{{loadingMoreLedgers}}" disabled="{{loadingMoreLedgers}}" bindtap="loadMoreLedgers">{{loadingMoreLedgers ? '正在加载' : '加载更多流水'}}</button>
   </view>
 
   <view wx:elif="{{!loading}}" class="empty-state">输入会员编号后查询积分账户</view>

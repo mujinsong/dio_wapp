@@ -299,3 +299,94 @@ func TestMySQLConcurrentGrantApproval(t *testing.T) {
 	}
 	assertRows(t, db.Where("type = ?", PointLedgerStaffAdd), &model.PointLedger{}, 1)
 }
+
+func TestMySQLAdminStaffConcurrentLeaderDisable(t *testing.T) {
+	db := mysqlTestDB(t)
+	_, goods := auditFixture(t, db)
+	admins := make([]model.User, 2)
+	leaders := make([]model.StaffMember, 2)
+	for i := range 2 {
+		admins[i] = model.User{OpenID: fmt.Sprintf("staff-admin-%d", i), Status: model.UserStatusNormal}
+		mustCreate(t, db, &admins[i])
+		mustCreate(t, db, &model.AdminMember{AgencyID: goods.AgencyID, UserID: admins[i].ID, Status: model.MemberStatusNormal})
+
+		leaderUser := model.User{OpenID: fmt.Sprintf("staff-leader-%d", i), Status: model.UserStatusNormal}
+		mustCreate(t, db, &leaderUser)
+		leaders[i] = model.StaffMember{
+			AgencyID: goods.AgencyID,
+			GroupID:  goods.GroupID,
+			UserID:   leaderUser.ID,
+			Role:     model.StaffRoleTeamLeader,
+			Status:   model.MemberStatusNormal,
+		}
+		mustCreate(t, db, &leaders[i])
+	}
+
+	staffService := NewAdminStaffService(db, &AuthService{db: db})
+	errs := concurrently(2, func(i int) error {
+		return staffService.Disable(context.Background(), admins[i].ID, leaders[i].ID)
+	})
+	succeeded := 0
+	lastLeaderConflicts := 0
+	for _, err := range errs {
+		if err == nil {
+			succeeded++
+			continue
+		}
+		var appErr *xerr.Error
+		if errors.As(err, &appErr) && appErr.Code == "last_team_leader" {
+			lastLeaderConflicts++
+			continue
+		}
+		t.Fatalf("unexpected concurrent leader disable error (deadlock?): %v", err)
+	}
+	if succeeded != 1 || lastLeaderConflicts != 1 {
+		t.Fatalf("expected 1 success and 1 last_team_leader conflict, got success=%d conflict=%d", succeeded, lastLeaderConflicts)
+	}
+	assertRows(t, db.Where("group_id = ? AND role = ? AND status = ?", goods.GroupID, model.StaffRoleTeamLeader, model.MemberStatusNormal), &model.StaffMember{}, 1)
+}
+
+func TestMySQLAdminAdjustConcurrentSelfAndCrossAdjust(t *testing.T) {
+	db := mysqlTestDB(t)
+	_, goods := auditFixture(t, db)
+	adminA := model.User{OpenID: "cross-admin-a", Status: model.UserStatusNormal, PointsBalance: 100}
+	adminB := model.User{OpenID: "cross-admin-b", Status: model.UserStatusNormal, PointsBalance: 100}
+	mustCreate(t, db, &adminA)
+	mustCreate(t, db, &adminB)
+	for _, admin := range []model.User{adminA, adminB} {
+		mustCreate(t, db, &model.AdminMember{AgencyID: goods.AgencyID, UserID: admin.ID, Status: model.MemberStatusNormal})
+		mustCreate(t, db, &model.AgencyPointAccount{AgencyID: goods.AgencyID, UserID: admin.ID, Balance: 100})
+	}
+
+	points := NewPointsService(db, &AuthService{db: db})
+	errs := concurrently(4, func(i int) error {
+		switch i {
+		case 0:
+			_, err := points.AdjustByAdmin(context.Background(), adminA.ID, goods.AgencyID, adminB.ID, 10, "交叉加分AB", "cross-ab")
+			return err
+		case 1:
+			_, err := points.AdjustByAdmin(context.Background(), adminB.ID, goods.AgencyID, adminA.ID, 10, "交叉加分BA", "cross-ba")
+			return err
+		case 2:
+			_, err := points.AdjustByAdmin(context.Background(), adminA.ID, goods.AgencyID, adminA.ID, 5, "自调A", "self-a")
+			return err
+		default:
+			_, err := points.AdjustByAdmin(context.Background(), adminB.ID, goods.AgencyID, adminB.ID, 5, "自调B", "self-b")
+			return err
+		}
+	})
+	for _, err := range errs {
+		if err != nil {
+			t.Fatalf("unexpected concurrent admin adjust error: %v", err)
+		}
+	}
+	for _, id := range []uint64{adminA.ID, adminB.ID} {
+		var u model.User
+		if err := db.First(&u, id).Error; err != nil {
+			t.Fatal(err)
+		}
+		if u.PointsBalance != 115 {
+			t.Fatalf("expected user %d balance 115, got %d", id, u.PointsBalance)
+		}
+	}
+}

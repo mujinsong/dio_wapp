@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -108,6 +109,39 @@ func TestAdminOperationsFiltersPaginatesAndExportsSafely(t *testing.T) {
 	})
 	if err != nil || len(wildcardPage.Items) != 0 {
 		t.Fatalf("expected LIKE wildcard to be escaped, got page=%+v err=%v", wildcardPage, err)
+	}
+
+	// Verify expanded keyword matching (numeric user_id, group name, redeemer display_name) and group_id filter.
+	byRedeemer, err := service.ListOrders(context.Background(), admin.ID, AdminOperationFilter{
+		AgencyID: agency.ID, GroupID: group.ID, DateFrom: base.DateFrom, DateTo: base.DateTo, Status: "all", Keyword: "售票员工", Limit: 20,
+	})
+	if err != nil || len(byRedeemer.Items) != 1 || byRedeemer.Items[0].OrderNo != orders[0].OrderNo {
+		t.Fatalf("expected order search by redeemer display_name to match, got page=%+v err=%v", byRedeemer, err)
+	}
+	byUserID, err := service.ListSales(context.Background(), admin.ID, AdminOperationFilter{
+		AgencyID: agency.ID, GroupID: group.ID, DateFrom: base.DateFrom, DateTo: base.DateTo, Status: "all", Keyword: strconv.FormatUint(target.ID, 10), Limit: 20,
+	})
+	if err != nil || len(byUserID.Items) != 3 {
+		t.Fatalf("expected sales search by numeric user_id to match 3 rows, got page=%+v err=%v", byUserID, err)
+	}
+	byGroupName, err := service.ListOrders(context.Background(), admin.ID, AdminOperationFilter{
+		AgencyID: agency.ID, DateFrom: base.DateFrom, DateTo: base.DateTo, Status: "all", Keyword: "明细团体", Limit: 20,
+	})
+	if err != nil || len(byGroupName.Items) != 2 {
+		t.Fatalf("expected orders search by group name to match 2 rows, got page=%+v err=%v", byGroupName, err)
+	}
+	otherGroupFilter, err := service.ListSales(context.Background(), admin.ID, AdminOperationFilter{
+		AgencyID: agency.ID, GroupID: group.ID + 999, DateFrom: base.DateFrom, DateTo: base.DateTo, Status: "all", Limit: 20,
+	})
+	if err != nil || len(otherGroupFilter.Items) != 0 {
+		t.Fatalf("expected non-matching group_id filter to return 0 rows, got page=%+v err=%v", otherGroupFilter, err)
+	}
+
+	// Verify limit=5000 cannot bypass the 100-row API pagination cap on list endpoints.
+	if _, _, clampedLimit, err := service.validateFilter(context.Background(), admin.ID, &AdminOperationFilter{
+		AgencyID: agency.ID, DateFrom: base.DateFrom, DateTo: base.DateTo, Status: "all", Limit: maxAdminOperationExportRows,
+	}, true, false); err != nil || clampedLimit != 100 {
+		t.Fatalf("expected non-export limit=5000 clamped to 100, got limit=%d err=%v", clampedLimit, err)
 	}
 
 	_, err = service.ListOrders(context.Background(), outsider.ID, orderFilter)

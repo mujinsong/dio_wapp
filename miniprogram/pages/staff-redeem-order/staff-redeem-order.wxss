@@ -177,6 +177,15 @@
   overflow-wrap: anywhere;
 }
 
+.result-footer {
+  padding: 20rpx 30rpx 28rpx;
+  border-top: 1rpx solid #edf0f4;
+}
+
+.next-scan-button {
+  margin: 0;
+}
+
 .error {
   margin-top: 24rpx;
   border-radius: 8rpx;

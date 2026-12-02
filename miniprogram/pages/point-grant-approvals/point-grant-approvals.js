@@ -38,7 +38,7 @@ function presentRequest(item, currentUserId) {
     sale_text: item.grant_mode === 'ticket'
       ? `${item.ticket_unit_price} 元 × ${item.ticket_count} 张 · ${paymentText[item.payment_method] || item.payment_method}`
       : '手动积分发放',
-    can_review: item.request_status === 'pending' && (!currentUserId || item.submitted_by !== currentUserId)
+    can_review: item.request_status === 'pending' && (!currentUserId || (item.submitted_by !== currentUserId && item.user_id !== currentUserId))
   })
 }
 
@@ -239,6 +239,7 @@ Page({
       grant_request_already_reviewed: '该申请已经处理',
       grant_submitter_inactive: '提交人已不再具备该团队权限，不能批准',
       point_grant_review_forbidden: '没有该团队的审批权限',
+      cannot_review_own_request: '不能审批本人提交或涉及本人账户的积分申请',
       invalid_review_remark: '驳回时请填写至少 2 个字的原因',
       user_disabled: '会员账户已停用'
     }

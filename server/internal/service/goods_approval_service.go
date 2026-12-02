@@ -58,7 +58,9 @@ type GoodsChangeRequestDTO struct {
 	Sort                 int        `json:"sort"`
 	RequestStatus        string     `json:"request_status"`
 	SubmittedBy          uint64     `json:"submitted_by"`
+	SubmitterName        string     `json:"submitter_name"`
 	ReviewedBy           uint64     `json:"reviewed_by"`
+	ReviewerName         string     `json:"reviewer_name"`
 	ReviewRemark         string     `json:"review_remark"`
 	ReviewedAt           *time.Time `json:"reviewed_at"`
 	CreatedAt            time.Time  `json:"created_at"`
@@ -116,10 +118,17 @@ func (s *GoodsApprovalService) ListTeamLeaderRequests(ctx context.Context, leade
 	if err != nil {
 		return GoodsChangeRequestPage{}, err
 	}
+	var page GoodsChangeRequestPage
 	if status == "all" {
-		return s.listRequests(ctx, cursor, limit, "requests.agency_id = ? AND requests.group_id = ?", s.agencyID, groupID)
+		page, err = s.listRequests(ctx, cursor, limit, "requests.agency_id = ? AND requests.group_id = ?", s.agencyID, groupID)
+	} else {
+		page, err = s.listRequests(ctx, cursor, limit, "requests.agency_id = ? AND requests.group_id = ? AND requests.request_status = ?", s.agencyID, groupID, status)
 	}
-	return s.listRequests(ctx, cursor, limit, "requests.agency_id = ? AND requests.group_id = ? AND requests.request_status = ?", s.agencyID, groupID, status)
+	if err != nil {
+		return GoodsChangeRequestPage{}, err
+	}
+	page.Counts, err = s.requestCounts(ctx, "requests.agency_id = ? AND requests.group_id = ?", s.agencyID, groupID)
+	return page, err
 }
 
 func (s *GoodsApprovalService) Submit(ctx context.Context, staffID uint64, input StaffGoodsRequestInput) (GoodsChangeRequestDTO, error) {
@@ -203,25 +212,57 @@ func (s *GoodsApprovalService) Submit(ctx context.Context, staffID uint64, input
 			if existing, found, loadErr := s.findClientRequest(ctx, staffID, requestID, requestHash); found || loadErr != nil {
 				return existing, loadErr
 			}
+			if pendingErr := s.checkPendingGoodsConflict(ctx, request.ConflictKey); pendingErr != nil {
+				return GoodsChangeRequestDTO{}, pendingErr
+			}
 			return GoodsChangeRequestDTO{}, err
 		}
 		return s.toRequestDTO(ctx, request)
 	}
-	if err := s.db.WithContext(ctx).Create(&request).Error; err != nil {
+	if err := s.createStaffPendingRequest(ctx, staffID, &request); err != nil {
 		if existing, found, loadErr := s.findClientRequest(ctx, staffID, requestID, requestHash); found || loadErr != nil {
 			return existing, loadErr
 		}
-		if request.ConflictKey != nil {
-			var count int64
-			if loadErr := s.db.WithContext(ctx).Model(&model.GoodsChangeRequest{}).
-				Where("conflict_key = ? AND request_status = ?", *request.ConflictKey, model.ApprovalStatusPending).
-				Count(&count).Error; loadErr == nil && count > 0 {
-				return GoodsChangeRequestDTO{}, xerr.New(409, "goods_request_pending", "goods already has a pending change request")
-			}
+		if pendingErr := s.checkPendingGoodsConflict(ctx, request.ConflictKey); pendingErr != nil {
+			return GoodsChangeRequestDTO{}, pendingErr
 		}
 		return GoodsChangeRequestDTO{}, err
 	}
 	return s.toRequestDTO(ctx, request)
+}
+
+func (s *GoodsApprovalService) createStaffPendingRequest(ctx context.Context, staffID uint64, request *model.GoodsChangeRequest) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := lockActiveStaffMember(tx, staffID, request.AgencyID, request.GroupID); err != nil {
+			return err
+		}
+		if request.GoodsID > 0 {
+			var goods model.Goods
+			if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).First(&goods, request.GoodsID).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return xerr.New(404, "goods_not_found", "goods not found")
+				}
+				return err
+			}
+			if goods.AgencyID != request.AgencyID || goods.GroupID != request.GroupID || goods.Status == model.GoodsStatusDeleted {
+				return xerr.New(403, "staff_goods_forbidden", "staff cannot manage this goods")
+			}
+		}
+		return tx.Create(request).Error
+	})
+}
+
+func (s *GoodsApprovalService) checkPendingGoodsConflict(ctx context.Context, conflictKey *string) error {
+	if conflictKey == nil {
+		return nil
+	}
+	var count int64
+	if loadErr := s.db.WithContext(ctx).Model(&model.GoodsChangeRequest{}).
+		Where("conflict_key = ? AND request_status = ?", *conflictKey, model.ApprovalStatusPending).
+		Count(&count).Error; loadErr == nil && count > 0 {
+		return xerr.New(409, "goods_request_pending", "goods already has a pending change request")
+	}
+	return nil
 }
 
 func (s *GoodsApprovalService) ListAdminRequests(ctx context.Context, adminID uint64, status string, cursor uint64, limit int) (GoodsChangeRequestPage, error) {
@@ -541,8 +582,12 @@ func (s *GoodsApprovalService) listRequests(ctx context.Context, cursor uint64, 
 	var rows []GoodsChangeRequestDTO
 	query := s.db.WithContext(ctx).
 		Table("goods_change_requests AS requests").
-		Select("requests.id, requests.group_id, idol_groups.name AS group_name, requests.goods_id, requests.action, requests.name, requests.description, requests.image_url, requests.price_points, requests.stock, requests.purchase_limit_per_user, requests.purchase_limit_hours, requests.sale_starts_at, requests.target_status, requests.sort, requests.request_status, requests.submitted_by, requests.reviewed_by, requests.review_remark, requests.reviewed_at, requests.created_at").
+		Select("requests.id, requests.group_id, idol_groups.name AS group_name, requests.goods_id, requests.action, requests.name, requests.description, requests.image_url, requests.price_points, requests.stock, requests.purchase_limit_per_user, requests.purchase_limit_hours, requests.sale_starts_at, requests.target_status, requests.sort, requests.request_status, requests.submitted_by, COALESCE(NULLIF(submitter_staff.display_name, ''), NULLIF(submitter.nickname, ''), '工作人员') AS submitter_name, requests.reviewed_by, COALESCE(NULLIF(reviewer_staff.display_name, ''), NULLIF(reviewer.nickname, ''), CASE WHEN requests.reviewed_by = 0 THEN '' ELSE '审核人' END) AS reviewer_name, requests.review_remark, requests.reviewed_at, requests.created_at").
 		Joins("JOIN idol_groups ON idol_groups.id = requests.group_id AND idol_groups.agency_id = requests.agency_id").
+		Joins("LEFT JOIN users AS submitter ON submitter.id = requests.submitted_by").
+		Joins("LEFT JOIN staff_members AS submitter_staff ON submitter_staff.user_id = requests.submitted_by AND submitter_staff.agency_id = requests.agency_id AND submitter_staff.group_id = requests.group_id").
+		Joins("LEFT JOIN users AS reviewer ON reviewer.id = requests.reviewed_by").
+		Joins("LEFT JOIN staff_members AS reviewer_staff ON reviewer_staff.user_id = requests.reviewed_by AND reviewer_staff.agency_id = requests.agency_id AND reviewer_staff.group_id = requests.group_id").
 		Where(condition, values...)
 	if cursor > 0 {
 		query = query.Where("requests.id < ?", cursor)
@@ -603,6 +648,10 @@ func (s *GoodsApprovalService) requestCounts(ctx context.Context, condition stri
 }
 
 func (s *GoodsApprovalService) toRequestDTO(ctx context.Context, request model.GoodsChangeRequest) (GoodsChangeRequestDTO, error) {
+	page, err := s.listRequests(ctx, 0, 1, "requests.id = ?", request.ID)
+	if err == nil && len(page.Items) == 1 {
+		return page.Items[0], nil
+	}
 	var group model.IdolGroup
 	if err := s.db.WithContext(ctx).Select("id", "name").First(&group, request.GroupID).Error; err != nil {
 		return GoodsChangeRequestDTO{}, err
@@ -625,6 +674,7 @@ func (s *GoodsApprovalService) toRequestDTO(ctx context.Context, request model.G
 		Sort:                 request.Sort,
 		RequestStatus:        request.RequestStatus,
 		SubmittedBy:          request.SubmittedBy,
+		SubmitterName:        "工作人员",
 		ReviewedBy:           request.ReviewedBy,
 		ReviewRemark:         request.ReviewRemark,
 		ReviewedAt:           request.ReviewedAt,

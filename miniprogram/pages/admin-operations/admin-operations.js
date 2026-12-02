@@ -1,4 +1,5 @@
 const auth = require('../../utils/auth')
+const adminGoods = require('../../utils/adminGoods')
 const operations = require('../../utils/adminOperations')
 const session = require('../../utils/session')
 
@@ -93,6 +94,9 @@ Page({
     agencyIndex: 0,
     agencyId: 0,
     agencyName: '',
+    groups: [{ id: 0, name: '全部团体' }],
+    groupIndex: 0,
+    groupLabel: '全部团体',
     activeType: 'sales',
     statusOptions: saleStatuses,
     statusIndex: 0,
@@ -119,7 +123,8 @@ Page({
   },
 
   onPullDownRefresh() {
-    this.loadItems(true).finally(() => wx.stopPullDownRefresh())
+    const action = this.data.agencyId ? this.loadItems(true) : this.loadAdmin()
+    action.finally(() => wx.stopPullDownRefresh())
   },
 
   onReachBottom() {
@@ -141,12 +146,29 @@ Page({
           agencies,
           agencyId: agency.agency_id,
           agencyName: agency.agency_name,
-          agencyIndex: 0
+          agencyIndex: 0,
+          groups: [{ id: 0, name: '全部团体' }],
+          groupIndex: 0,
+          groupLabel: '全部团体'
         })
+        this.loadGroups(agency.agency_id)
         return this.loadItems(true)
       })
       .catch(err => this.showError(err, '管理员权限加载失败'))
       .finally(() => this.setData({ loading: false, loaded: true }))
+  },
+
+  loadGroups(agencyId) {
+    if (!agencyId || !adminGoods || typeof adminGoods.listGroups !== 'function') {
+      return Promise.resolve()
+    }
+    return adminGoods.listGroups(agencyId)
+      .then(list => {
+        if (this._unloaded || this.data.agencyId !== agencyId) return
+        const groups = [{ id: 0, name: '全部团体' }].concat(list || [])
+        this.setData({ groups, groupIndex: 0, groupLabel: '全部团体' })
+      })
+      .catch(() => {})
   },
 
   setType(event) {
@@ -172,7 +194,32 @@ Page({
     this.setData({
       agencyIndex,
       agencyId: agency ? agency.agency_id : 0,
-      agencyName: agency ? agency.agency_name : ''
+      agencyName: agency ? agency.agency_name : '',
+      groups: [{ id: 0, name: '全部团体' }],
+      groupIndex: 0,
+      groupLabel: '全部团体'
+    })
+    if (agency) {
+      this.loadGroups(agency.agency_id)
+    }
+    this.loadItems(true)
+  },
+
+  handleGroupChange(event) {
+    const groupIndex = Number(event.detail.value || 0)
+    const selected = this.data.groups[groupIndex] || this.data.groups[0]
+    this.setData({ groupIndex, groupLabel: selected ? selected.name : '全部团体' })
+    this.loadItems(true)
+  },
+
+  selectPresetDays(event) {
+    const days = Number(event.currentTarget.dataset.days || 1)
+    const end = new Date()
+    const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - Math.max(0, days - 1))
+    this.setData({
+      dateFrom: formatDate(start),
+      dateTo: formatDate(end),
+      maxDate: formatDate(end)
     })
     this.loadItems(true)
   },
@@ -189,6 +236,7 @@ Page({
     const statusIndex = Number(event.detail.value || 0)
     const selected = this.data.statusOptions[statusIndex] || this.data.statusOptions[0]
     this.setData({ statusIndex, statusLabel: selected.label })
+    this.loadItems(true)
   },
 
   handleKeyword(event) {
@@ -205,7 +253,8 @@ Page({
 
   currentParams(cursor) {
     const status = this.data.statusOptions[this.data.statusIndex] || this.data.statusOptions[0]
-    return {
+    const group = this.data.groups[this.data.groupIndex] || this.data.groups[0]
+    const params = {
       agency_id: this.data.agencyId,
       date_from: this.data.dateFrom,
       date_to: this.data.dateTo,
@@ -214,6 +263,10 @@ Page({
       cursor: cursor || 0,
       limit: 20
     }
+    if (group && group.id > 0) {
+      params.group_id = group.id
+    }
+    return params
   },
 
   loadItems(reset) {
@@ -255,8 +308,26 @@ Page({
       })
   },
 
+  copyCode(event) {
+    const code = event.currentTarget.dataset.code
+    if (code) {
+      wx.setClipboardData({ data: String(code) })
+    }
+  },
+
+  openUserPoints(event) {
+    const userId = Number(event.currentTarget.dataset.userId || 0)
+    if (userId > 0) {
+      wx.navigateTo({ url: `/pages/admin-points/admin-points?user_id=${userId}` })
+    }
+  },
+
   exportCSV() {
     if (this.data.exporting || !this.data.agencyId) {
+      return
+    }
+    if (this.data.dateFrom > this.data.dateTo) {
+      wx.showToast({ title: '开始日期不能晚于结束日期', icon: 'none' })
       return
     }
     this.setData({ exporting: true, error: '' })
@@ -265,18 +336,32 @@ Page({
     delete params.limit
     operations.downloadCSV(this.data.activeType, params)
       .then(filePath => {
-        if (typeof wx.shareFileMessage !== 'function') {
-          throw new Error('当前微信版本不支持文件分享')
-        }
-        wx.shareFileMessage({
-          filePath,
-          fileName: `DIO-${this.data.activeType}-${this.data.dateFrom}-${this.data.dateTo}.csv`,
-          fail: err => {
-            if (!err || String(err.errMsg || '').indexOf('cancel') < 0) {
-              this.showError(err, '文件分享失败')
+        if (typeof wx.shareFileMessage === 'function') {
+          wx.shareFileMessage({
+            filePath,
+            fileName: `DIO-${this.data.activeType}-${this.data.dateFrom}-${this.data.dateTo}.csv`,
+            fail: err => {
+              if (!err || String(err.errMsg || '').indexOf('cancel') < 0) {
+                if (typeof wx.openDocument === 'function') {
+                  wx.openDocument({ filePath, fileType: 'csv', showMenu: true })
+                } else {
+                  this.showError(err, '文件分享失败')
+                }
+              }
             }
-          }
-        })
+          })
+          return
+        }
+        if (typeof wx.openDocument === 'function') {
+          wx.openDocument({
+            filePath,
+            fileType: 'csv',
+            showMenu: true,
+            fail: err => this.showError(err, '文件预览失败')
+          })
+          return
+        }
+        throw new Error('当前微信版本不支持文件分享或预览')
       })
       .catch(err => this.showError(err, '导出失败'))
       .finally(() => this.setData({ exporting: false }))

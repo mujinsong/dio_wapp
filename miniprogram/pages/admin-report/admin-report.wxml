@@ -19,17 +19,22 @@
       <view class="date-value"><text>结束</text><text>{{dateTo}}</text></view>
     </picker>
     <button class="filter-button" loading="{{loading}}" disabled="{{loading || !agencyId}}" bindtap="applyRange">查询</button>
+    <view class="preset-row">
+      <button class="preset-button" data-days="1" bindtap="selectPresetDays">今天</button>
+      <button class="preset-button" data-days="7" bindtap="selectPresetDays">近7天</button>
+      <button class="preset-button" data-days="30" bindtap="selectPresetDays">近30天</button>
+    </view>
   </view>
 
   <view wx:if="{{report}}">
     <view class="attention-band">
-      <view class="attention-item">
-        <text class="attention-label">待审批积分</text>
+      <view class="attention-item" bindtap="goPendingGrants">
+        <text class="attention-label">待审批积分 ›</text>
         <text class="attention-value">{{metrics.pending_grant_count || 0}} 笔</text>
         <text class="attention-note">{{metrics.pending_grant_points || 0}} PTS</text>
       </view>
-      <view class="attention-item warning">
-        <text class="attention-label">低库存商品</text>
+      <view class="attention-item warning" bindtap="goLowStockGoods">
+        <text class="attention-label">低库存商品 ›</text>
         <text class="attention-value">{{metrics.low_stock_goods_count || 0}} 件</text>
         <text class="attention-note">库存不超过 5</text>
       </view>
@@ -60,7 +65,7 @@
         <view class="movement-main">
           <view class="movement-title"><text>{{item.goods_name}}</text><text class="movement-type">{{item.type_text}}</text></view>
           <view class="movement-meta">{{item.group_name}} · {{item.time_text}} · {{item.operator_text}}</view>
-          <view class="movement-meta">库存 {{item.before_stock}} → {{item.after_stock}}</view>
+          <view class="movement-meta">库存 {{item.before_stock}} → {{item.after_stock}}{{item.remark ? ' · ' + item.remark : ''}}</view>
         </view>
         <view class="{{item.delta_class}}">{{item.delta_text}}</view>
       </view>
@@ -75,11 +80,11 @@
     <view class="movement-meta">全部历史 · 只读 · 分批快照</view>
     <button class="reconciliation-button" bindtap="reconcile" loading="{{reconciling}}" disabled="{{reconciling}}">{{reconciliation ? (reconciliation.done ? '重新核对' : '继续核对') : '开始核对'}}</button>
     <view wx:if="{{reconciliation}}" class="reconciliation-summary">
-      <view>{{reconciliation.done ? '本轮完成' : '尚未完成'}} · 已核对 {{reconciliation.checked}} 项</view>
+      <view>{{reconciliation.done ? '本轮完成' : ('尚未完成' + (reconciliation.currentPhase ? ' · 下一步：' + reconciliation.currentPhase : ''))}} · 已核对 {{reconciliation.checked}} 项</view>
       <view>异常及待核对 {{reconciliation.issueCount}} 项 · 最近批次 {{reconciliation.checkedAt || '-'}}</view>
       <view wx:if="{{reconciliation.issueCount > 200}}">当前仅显示前 200 项</view>
-      <view wx:for="{{reconciliation.issues}}" wx:key="index" class="reconciliation-issue">
-        <view>{{item.severityText}} · {{item.label}} #{{item.id}}</view>
+      <view wx:for="{{reconciliation.issues}}" wx:key="index" class="reconciliation-issue" data-kind="{{item.kind}}" data-id="{{item.id}}" bindtap="openIssue">
+        <view>{{item.severityText}} · {{item.label}} #{{item.id}} ›</view>
         <view class="movement-meta">{{item.message}}</view>
       </view>
     </view>

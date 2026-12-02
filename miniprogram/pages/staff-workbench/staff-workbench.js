@@ -100,7 +100,8 @@ Page({
   },
 
   onPullDownRefresh() {
-    this.loadWorkbench().finally(() => wx.stopPullDownRefresh())
+    const action = this.data.groups.length ? this.loadWorkbench() : this.loadIdentity()
+    action.finally(() => wx.stopPullDownRefresh())
   },
 
   loadIdentity() {
@@ -137,10 +138,29 @@ Page({
     this.loadWorkbench()
   },
 
+  selectDateOffset(event) {
+    const offset = Number(event.currentTarget.dataset.offset || 0)
+    const now = new Date()
+    const target = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset)
+    const nextDate = formatDate(target)
+    if (nextDate === this.data.date && this.data.groups.length) {
+      return
+    }
+    this.setData({ date: nextDate, maxDate: formatDate(now) })
+    if (this.data.groups.length) {
+      this.loadWorkbench()
+    } else {
+      this.loadIdentity()
+    }
+  },
+
   loadWorkbench() {
-    const group = this.data.groups[this.data.groupIndex]
-    if (!group || this._unloaded) {
+    if (this._unloaded) {
       return Promise.resolve()
+    }
+    const group = this.data.groups[this.data.groupIndex]
+    if (!group) {
+      return this.loadIdentity()
     }
     const version = this._loadVersion = (this._loadVersion || 0) + 1
     this.setData({ loading: true, error: '' })
@@ -179,7 +199,9 @@ Page({
   },
 
   goAddPoints() {
-    wx.navigateTo({ url: '/pages/staff-add-points/staff-add-points' })
+    const group = this.data.groups[this.data.groupIndex]
+    const query = group && group.group_id ? `?group_id=${group.group_id}` : ''
+    wx.navigateTo({ url: `/pages/staff-add-points/staff-add-points${query}` })
   },
 
   goRedeem() {

@@ -85,6 +85,29 @@
   line-height: 72rpx;
 }
 
+.preset-row {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 10rpx;
+}
+
+.preset-button {
+  width: auto;
+  height: 52rpx;
+  margin: 0;
+  padding: 0 18rpx;
+  border-radius: 6rpx;
+  background: #f4f6f9;
+  color: #344054;
+  font-size: 22rpx;
+  font-weight: 700;
+  line-height: 52rpx;
+}
+
+.preset-button::after {
+  border: 0;
+}
+
 .attention-band {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

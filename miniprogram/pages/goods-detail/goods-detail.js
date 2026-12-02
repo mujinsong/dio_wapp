@@ -23,21 +23,33 @@ const DEFINITIVE_EXCHANGE_REJECTIONS = [
   'rate_limited'
 ]
 
+function formatShortTime(raw) {
+  if (!raw) return ''
+  const date = new Date(raw)
+  if (!Number.isFinite(date.getTime())) return ''
+  const pad = value => String(value).padStart(2, '0')
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 function presentGoods(goods, balance) {
   const soldOut = goods.sold_out || goods.stock <= 0
+  const lowStock = !soldOut && goods.stock <= 5
   const purchaseLimit = Number(goods.purchase_limit_per_user || 0)
   const exchangeCount = Number(goods.user_exchange_count || 0)
   const limitActive = !!goods.purchase_limit_active
   const limitReached = limitActive && (goods.limit_reached || exchangeCount >= purchaseLimit)
   const canBuy = !soldOut && !limitReached && balance >= goods.price_points
+  const limitEndsText = limitActive && goods.purchase_limit_ends_at ? formatShortTime(goods.purchase_limit_ends_at) : ''
   return Object.assign({}, goods, {
     initial: (goods.name || '兑').slice(0, 1),
     has_image: !!goods.image_url,
     description_text: goods.description || '该商品暂时没有更多说明。',
     price_text: `${goods.price_points} PTS`,
-    stock_text: soldOut ? '已兑完' : `剩余 ${goods.stock} 件`,
+    stock_text: soldOut ? '已兑完' : (lowStock ? `库存紧张 · 仅剩 ${goods.stock} 件` : `剩余 ${goods.stock} 件`),
     has_limit: limitActive,
-    limit_text: limitActive ? `上架后的前 ${goods.purchase_limit_hours} 小时，每人最多兑换 ${purchaseLimit} 件` : '',
+    limit_text: limitActive
+      ? `上架后的前 ${goods.purchase_limit_hours} 小时，每人最多兑换 ${purchaseLimit} 件${limitEndsText ? `（至 ${limitEndsText} 解除）` : ''}`
+      : '',
     exchange_count_text: `你已兑换 ${exchangeCount} 件`,
     limit_reached: limitReached,
     can_buy: canBuy,

@@ -27,6 +27,10 @@ function presentLedger(item) {
     delta_text: `${delta > 0 ? '+' : ''}${delta}`,
     delta_class: delta >= 0 ? 'history-delta positive' : 'history-delta negative',
     time_text: formatTime(item.created_at),
+    group_text: item.group_name ? ` · ${item.group_name}` : '',
+    balance_trail: Number.isFinite(item.before_points) && Number.isFinite(item.after_points)
+      ? `余额 ${item.before_points} → ${item.after_points}`
+      : '',
     remark_text: item.remark || '无备注',
     operator_text: item.operator_id ? `操作人 #${item.operator_id}` : '系统记录'
   })
@@ -45,6 +49,9 @@ Page({
     amount: '',
     remark: '',
     ledgers: [],
+    ledgerCursor: 0,
+    ledgerHasMore: false,
+    loadingMoreLedgers: false,
     searching: false,
     saving: false,
     confirming: false,
@@ -53,8 +60,19 @@ Page({
     error: ''
   },
 
-  onLoad() {
+  onLoad(options) {
+    const initialUserId = Number(options && options.user_id)
+    if (Number.isSafeInteger(initialUserId) && initialUserId > 0) {
+      this._initialUserId = initialUserId
+      this.setData({ userIdInput: String(initialUserId) })
+    }
     this.loadAdmin()
+  },
+
+  onReachBottom() {
+    if (this.data.hasTarget && this.data.ledgerHasMore && !this.data.loadingMoreLedgers && !this.data.searching) {
+      this.loadMoreLedgers()
+    }
   },
 
   onPullDownRefresh() {
@@ -75,6 +93,11 @@ Page({
           agencyName: agency ? agency.agency_name : '',
           agencyIndex: agency ? Math.max(0, agencies.findIndex(item => item.agency_id === agency.agency_id)) : 0
         })
+        if (agency && this._initialUserId) {
+          const userId = this._initialUserId
+          this._initialUserId = 0
+          return this.loadTarget(userId)
+        }
       })
       .catch(err => this.showError(err, '管理员权限加载失败'))
       .finally(() => this.setData({ loading: false }))
@@ -92,6 +115,9 @@ Page({
       target: null,
       hasTarget: false,
       ledgers: [],
+      ledgerCursor: 0,
+      ledgerHasMore: false,
+      loadingMoreLedgers: false,
       searching: false,
       error: ''
     })
@@ -134,7 +160,7 @@ Page({
     const agencyId = this.data.agencyId
     return Promise.all([
       points.getAdminPointUser(agencyId, userId),
-      points.listAdminUserLedgers(agencyId, userId, 0, 10)
+      points.listAdminUserLedgers(agencyId, userId, 0, 20)
     ])
       .then(([target, page]) => {
         if (version !== this._targetVersion) return
@@ -142,16 +168,49 @@ Page({
           target,
           hasTarget: true,
           userIdInput: String(target.id),
-          ledgers: (page.items || []).map(presentLedger)
+          ledgers: (page.items || []).map(presentLedger),
+          ledgerCursor: page.next_cursor || 0,
+          ledgerHasMore: !!page.has_more,
+          loadingMoreLedgers: false
         })
       })
       .catch(err => {
         if (version !== this._targetVersion || err.code === 'session_changed') return
-        this.setData({ target: null, hasTarget: false, ledgers: [] })
+        this.setData({ target: null, hasTarget: false, ledgers: [], ledgerCursor: 0, ledgerHasMore: false, loadingMoreLedgers: false })
         this.showError(err, '会员查询失败')
       })
       .finally(() => {
         if (version === this._targetVersion) this.setData({ searching: false, loading: false })
+      })
+  },
+
+  loadMoreLedgers() {
+    if (!this.data.hasTarget || !this.data.target || !this.data.agencyId || !this.data.ledgerHasMore || this.data.loadingMoreLedgers || this.data.searching) {
+      return Promise.resolve()
+    }
+    const version = this._targetVersion
+    const agencyId = this.data.agencyId
+    const userId = this.data.target.id
+    this.setData({ loadingMoreLedgers: true })
+    return points.listAdminUserLedgers(agencyId, userId, this.data.ledgerCursor, 20)
+      .then(page => {
+        if (this._unloaded || version !== this._targetVersion) return
+        const incoming = (page.items || []).map(presentLedger)
+        this.setData({
+          ledgers: this.data.ledgers.concat(incoming),
+          ledgerCursor: page.next_cursor || 0,
+          ledgerHasMore: !!page.has_more
+        })
+      })
+      .catch(err => {
+        if (!this._unloaded && version === this._targetVersion && err.code !== 'session_changed') {
+          this.showError(err, '加载更多流水失败')
+        }
+      })
+      .finally(() => {
+        if (!this._unloaded && version === this._targetVersion) {
+          this.setData({ loadingMoreLedgers: false })
+        }
       })
   },
 

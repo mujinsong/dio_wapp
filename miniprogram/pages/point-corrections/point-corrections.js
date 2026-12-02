@@ -3,6 +3,13 @@ const adminGoods = require('../../utils/adminGoods')
 const corrections = require('../../utils/pointCorrections')
 const operationRequest = require('../../utils/operationRequest')
 
+const reviewStatusFilters = [
+  { label: '待审批', value: 'pending' },
+  { label: '已冲正', value: 'approved' },
+  { label: '已驳回', value: 'rejected' },
+  { label: '全部', value: 'all' }
+]
+
 const statusNames = {
   pending: '待审批',
   approved: '已冲正',
@@ -27,6 +34,7 @@ function safeDecode(value) {
 }
 
 function presentRequest(item, currentUserId) {
+  const isSelfInvolved = Boolean(currentUserId && (item.submitted_by === currentUserId || item.user_id === currentUserId))
   return Object.assign({}, item, {
     target_text: item.user_nickname || `会员 #${item.user_id}`,
     submitter_text: item.submitter_name || `工作人员 #${item.submitted_by}`,
@@ -34,8 +42,10 @@ function presentRequest(item, currentUserId) {
     status_text: statusNames[item.request_status] || item.request_status,
     status_class: `correction-status ${item.request_status || ''}`,
     created_text: formatTime(item.created_at),
+    reviewed_text: item.reviewed_at ? formatTime(item.reviewed_at) : '',
     original_text: formatTime(item.original_created_at),
-    can_review: item.request_status === 'pending' && (!currentUserId || item.submitted_by !== currentUserId)
+    self_restricted: item.request_status === 'pending' && isSelfInvolved,
+    can_review: item.request_status === 'pending' && !isSelfInvolved
   })
 }
 
@@ -75,6 +85,8 @@ Page({
     reviewGroups: [],
     groupIndex: 0,
     selectedGroupLabel: '',
+    reviewStatusFilters,
+    reviewStatus: 'pending',
     canReview: false,
     loading: true,
     submitting: false,
@@ -180,7 +192,8 @@ Page({
     }
     this.setData({ loading: true, error: '' })
     const cursor = append ? this.data.nextCursor : 0
-    const action = tab === 'review' ? corrections.listReview(group.group_id, 'pending', cursor, 20) : corrections.listMine('all', cursor, 20)
+    const reviewStatus = this.data.reviewStatus || 'pending'
+    const action = tab === 'review' ? corrections.listReview(group.group_id, reviewStatus, cursor, 20) : corrections.listMine('all', cursor, 20)
     return action
       .then(page => {
         if (version !== this._requestVersion) return
@@ -198,6 +211,15 @@ Page({
       groupIndex,
       selectedGroupLabel: group ? `${group.agency_name} · ${group.group_name}` : ''
     })
+    this.loadReview()
+  },
+
+  handleReviewStatus(event) {
+    const reviewStatus = event.currentTarget.dataset.status
+    if (!reviewStatusFilters.some(item => item.value === reviewStatus) || reviewStatus === this.data.reviewStatus) {
+      return
+    }
+    this.setData({ reviewStatus })
     this.loadReview()
   },
 
@@ -313,7 +335,7 @@ Page({
       correction_already_exists: '该积分记录已有待处理或已批准的冲正',
       grant_not_correctable: '只有已入账积分可以申请冲正',
       correction_insufficient_points: '会员当前积分不足，暂时无法冲正',
-      cannot_review_own_request: '不能审批自己提交的冲正申请',
+      cannot_review_own_request: '不能审批本人提交或涉及本人账户的冲正申请',
       point_grant_review_forbidden: '没有该团体的审批权限',
       invalid_review_remark: '驳回时请填写至少 2 个字的原因',
       correction_already_reviewed: '该冲正申请已经处理'

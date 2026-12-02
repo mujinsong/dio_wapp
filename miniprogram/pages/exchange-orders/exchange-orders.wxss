@@ -44,6 +44,42 @@
   font-size: 38rpx;
 }
 
+.status-tabs {
+  width: 100%;
+  margin-bottom: 24rpx;
+  white-space: nowrap;
+}
+
+.status-tabs-inner {
+  display: inline-flex;
+  gap: 12rpx;
+  padding: 2rpx 2rpx 6rpx;
+}
+
+.status-tab {
+  width: auto;
+  height: 62rpx;
+  margin: 0;
+  padding: 0 24rpx;
+  border: 1rpx solid #dfe4ec;
+  border-radius: 8rpx;
+  background: #ffffff;
+  color: #667085;
+  font-size: 24rpx;
+  font-weight: 800;
+  line-height: 60rpx;
+}
+
+.status-tab::after {
+  border: 0;
+}
+
+.status-tab.active {
+  border-color: #172033;
+  background: #172033;
+  color: #f7c948;
+}
+
 .state-panel,
 .empty-panel {
   border: 1rpx solid #e5eaf2;

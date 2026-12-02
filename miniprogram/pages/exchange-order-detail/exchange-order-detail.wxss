@@ -142,6 +142,17 @@
   font-weight: 900;
 }
 
+.countdown-pill {
+  display: inline-block;
+  margin-top: 14rpx;
+  border-radius: 999rpx;
+  background: #fff4d6;
+  padding: 8rpx 20rpx;
+  color: #9a6700;
+  font-size: 23rpx;
+  font-weight: 800;
+}
+
 .qr-box {
   display: flex;
   width: 430rpx;
@@ -229,6 +240,17 @@
 
 .state-copy {
   margin-top: 12rpx;
+}
+
+.state-actions {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 28rpx;
+}
+
+.state-actions button {
+  flex: 1;
+  margin: 0;
 }
 
 .error {

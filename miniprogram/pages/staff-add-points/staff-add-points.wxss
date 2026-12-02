@@ -227,6 +227,45 @@
   margin-top: 0;
 }
 
+.count-presets {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10rpx;
+  margin-top: 16rpx;
+}
+
+.preset-chip {
+  height: 58rpx;
+  margin: 0;
+  padding: 0;
+  border: 1rpx solid #dde3ec;
+  border-radius: 8rpx;
+  background: #f9fafc;
+  color: #344054;
+  font-size: 23rpx;
+  font-weight: 800;
+  line-height: 56rpx;
+}
+
+.preset-chip::after {
+  border: 0;
+}
+
+.preset-chip.active {
+  border-color: #172033;
+  background: #172033;
+  color: #f7c948;
+}
+
+.result-footer {
+  padding: 20rpx 30rpx 28rpx;
+  border-top: 1rpx solid #edf0f4;
+}
+
+.next-scan-button {
+  margin: 0;
+}
+
 .quick-total {
   display: flex;
   min-height: 122rpx;

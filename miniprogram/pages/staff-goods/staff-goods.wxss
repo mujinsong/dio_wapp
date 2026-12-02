@@ -49,6 +49,11 @@
 .edit-button { background: #172033; color: #fff; }
 .delete-button { background: #fef3f2; color: #c04736; }
 .request-list { overflow: hidden; }
+.request-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10rpx; margin-bottom: 16rpx; }
+.req-tab { display: flex; align-items: center; justify-content: center; gap: 6rpx; height: 64rpx; margin: 0; padding: 0 8rpx; border: 1rpx solid #dfe4ec; border-radius: 8rpx; background: #fff; color: #667085; font-size: 22rpx; font-weight: 800; line-height: 1; }
+.req-tab::after { border: 0; }
+.req-tab.active { border-color: #172033; background: #172033; color: #fff; }
+.req-tab-count { font-size: 20rpx; opacity: .8; }
 .request-row { padding: 24rpx; }
 .request-row + .request-row { border-top: 1rpx solid #edf0f4; }
 .request-top { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }

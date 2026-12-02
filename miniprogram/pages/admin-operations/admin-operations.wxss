@@ -120,6 +120,55 @@
   margin-top: 12rpx;
 }
 
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10rpx;
+  margin-top: 12rpx;
+}
+
+.preset-button {
+  width: auto;
+  height: 54rpx;
+  margin: 0;
+  padding: 0 18rpx;
+  border-radius: 6rpx;
+  background: #f1f4f8;
+  color: #344054;
+  font-size: 22rpx;
+  font-weight: 700;
+  line-height: 54rpx;
+}
+
+.preset-button::after {
+  border: 0;
+}
+
+.group-filter-picker {
+  margin-left: auto;
+}
+
+.group-filter-value {
+  height: 54rpx;
+  padding: 0 18rpx;
+  border-radius: 6rpx;
+  background: #eef8f6;
+  color: #167c76;
+  font-size: 22rpx;
+  font-weight: 700;
+  line-height: 54rpx;
+}
+
+.user-link {
+  color: #2f6fbd;
+  font-weight: 600;
+}
+
+.operation-code.copyable {
+  color: #2f6fbd;
+}
+
 .status-value,
 .keyword-input,
 .query-button {

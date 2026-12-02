@@ -6,6 +6,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 COMPOSE_FILE=${COMPOSE_FILE:-"$SCRIPT_DIR/docker-compose.prod.yml"}
 ENV_FILE=${ENV_FILE:-"$SCRIPT_DIR/.env.prod"}
 BACKUP_DIR=${BACKUP_DIR:-"$SCRIPT_DIR/backups"}
+BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS:-14}
 
 if [ ! -f "$ENV_FILE" ]; then
   echo "environment file not found: $ENV_FILE" >&2
@@ -46,5 +47,15 @@ if command -v sha256sum >/dev/null 2>&1; then
 else
   (cd "$BACKUP_DIR" && shasum -a 256 "$backup_name" > "$checksum_name")
 fi
+
+case "$BACKUP_RETENTION_DAYS" in
+  ''|*[!0-9]*)
+    ;;
+  0)
+    ;;
+  *)
+    find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'dio_wapp-*.sql.gz' -o -name 'dio_wapp-*.sql.gz.sha256' \) -mtime "+$BACKUP_RETENTION_DAYS" -delete
+    ;;
+esac
 
 echo "$backup_file"

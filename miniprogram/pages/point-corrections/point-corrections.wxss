@@ -117,6 +117,42 @@
   font-weight: 600;
 }
 
+.status-filter-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10rpx;
+  margin-top: 16rpx;
+}
+
+.status-filter-btn {
+  height: 58rpx;
+  margin: 0;
+  padding: 0;
+  border: 1rpx solid #dfe5ee;
+  border-radius: 6rpx;
+  background: #f5f7fa;
+  color: #596579;
+  font-size: 22rpx;
+  font-weight: 700;
+  line-height: 56rpx;
+}
+
+.status-filter-btn::after {
+  border: 0;
+}
+
+.status-filter-btn.active {
+  border-color: #172033;
+  background: #172033;
+  color: #ffffff;
+}
+
+.self-hint {
+  margin-top: 14rpx;
+  color: #8a94a5;
+  font-size: 21rpx;
+}
+
 .request-list {
   margin-top: 18rpx;
   overflow: hidden;

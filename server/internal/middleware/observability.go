@@ -14,6 +14,7 @@ import (
 	"dio_wapp/server/internal/xerr"
 
 	"github.com/cloudwego/hertz/pkg/app"
+	"github.com/cloudwego/hertz/pkg/protocol/consts"
 )
 
 const (
@@ -56,6 +57,9 @@ func RequestObservability(logger *slog.Logger) app.HandlerFunc {
 			slog.Int("status", status),
 			slog.Int64("duration_ms", time.Since(startedAt).Milliseconds()),
 		}
+		if userID, ok := CurrentUserID(c); ok {
+			attrs = append(attrs, slog.Uint64("user_id", userID))
+		}
 		if rawErr, exists := c.Get(response.ErrorKey); exists {
 			if respErr, ok := rawErr.(error); ok && respErr != nil {
 				var appErr *xerr.Error
@@ -70,6 +74,28 @@ func RequestObservability(logger *slog.Logger) app.HandlerFunc {
 			}
 		}
 		logger.LogAttrs(ctx, level, "http_request", attrs...)
+	}
+}
+
+func PanicRecoveryHandler(logger *slog.Logger) func(ctx context.Context, c *app.RequestContext, err any, stack []byte) {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return func(ctx context.Context, c *app.RequestContext, recovered any, stack []byte) {
+		requestID, _ := c.Get(RequestIDKey)
+		attrs := []slog.Attr{
+			slog.String("request_id", fmt.Sprint(requestID)),
+			slog.String("method", string(c.Method())),
+			slog.String("path", c.FullPath()),
+			slog.String("panic", fmt.Sprint(recovered)),
+			slog.String("stack", string(stack)),
+		}
+		if userID, ok := CurrentUserID(c); ok {
+			attrs = append(attrs, slog.Uint64("user_id", userID))
+		}
+		logger.LogAttrs(ctx, slog.LevelError, "http_panic_recovered", attrs...)
+		response.Error(c, consts.StatusInternalServerError, "internal_error", "internal server error")
+		c.Abort()
 	}
 }
 

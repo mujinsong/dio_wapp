@@ -57,14 +57,14 @@
             </view>
             <view class="timeline-content">
               <view class="timeline-title">工作人员提交申请</view>
-              <view class="timeline-meta">{{item.created_text}} · 工作人员 #{{item.submitted_by}}</view>
+              <view class="timeline-meta">{{item.created_text}} · {{item.submitter_text}}</view>
             </view>
           </view>
           <view wx:if="{{item.reviewed_at}}" class="timeline-row">
             <view class="timeline-rail"><view class="timeline-dot result-dot"></view></view>
             <view class="timeline-content">
-              <view class="timeline-title">管理员{{item.request_status_text}}</view>
-              <view class="timeline-meta">{{item.reviewed_text}} · 管理员 #{{item.reviewed_by}}</view>
+              <view class="timeline-title">审核{{item.request_status_text}}</view>
+              <view class="timeline-meta">{{item.reviewed_text}} · {{item.reviewer_text}}</view>
               <view wx:if="{{item.review_remark}}" class="timeline-remark">{{item.review_remark}}</view>
             </view>
           </view>
@@ -222,7 +222,11 @@
     </view>
 
     <view class="list-title">商品列表</view>
-    <view wx:if="{{!hasGoods}}" class="empty-panel small-empty">暂无商品</view>
+    <view wx:if="{{allGoods.length}}" class="goods-filter-row">
+      <input class="goods-search-input" value="{{goodsKeyword}}" placeholder="搜索商品名称或团体" bindinput="handleGoodsKeyword" />
+      <button class="{{onlyLowStock ? 'low-stock-chip active' : 'low-stock-chip'}}" bindtap="toggleLowStockFilter">低库存(≤5)</button>
+    </view>
+    <view wx:if="{{!hasGoods}}" class="empty-panel small-empty">{{goodsKeyword || onlyLowStock ? '没有符合筛选条件的商品' : '暂无商品'}}</view>
     <view wx:else class="goods-list">
       <view wx:for="{{goods}}" wx:key="id" class="goods-row">
         <view class="goods-mark">{{item.initial}}</view>

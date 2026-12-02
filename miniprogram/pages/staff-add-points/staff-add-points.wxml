@@ -58,6 +58,9 @@
           <input class="input point-input" type="number" maxlength="6" value="{{ticketCount}}" placeholder="例如 2" bindinput="handleTicketCountInput" />
         </view>
       </view>
+      <view class="count-presets">
+        <button wx:for="{{quickCountPresets}}" wx:key="*this" class="preset-chip {{ticketCount == item ? 'active' : ''}}" data-count="{{item}}" bindtap="selectTicketCount">{{item}}张</button>
+      </view>
 
       <view class="quick-total {{quickPoints > 0 ? 'ready' : ''}}">
         <view>
@@ -115,6 +118,9 @@
 	<view wx:if="{{!result.pending_approval}}" class="result-line">
       <text>变动后</text>
       <text>{{result.after_points}}</text>
+    </view>
+    <view class="result-footer">
+      <button class="secondary-button next-scan-button" bindtap="scanCode">继续扫码下一位</button>
     </view>
   </view>
 

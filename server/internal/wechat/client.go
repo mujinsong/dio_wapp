@@ -3,6 +3,7 @@ package wechat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -46,6 +47,9 @@ func NewClient(appEnv string, appID string, secret string, allowMock bool) *Clie
 		endpoint:  defaultSessionEndpoint,
 		httpClient: &http.Client{
 			Timeout: 5 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
 		},
 	}
 }
@@ -75,12 +79,12 @@ func (c *Client) Code2Session(ctx context.Context, code string) (Session, error)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.endpoint+"?"+query.Encode(), nil)
 	if err != nil {
-		return Session{}, xerr.Wrap(500, "wechat_request_error", "failed to create wechat request", err)
+		return Session{}, xerr.Wrap(500, "wechat_request_error", "failed to create wechat request", c.sanitizeError(err, code))
 	}
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return Session{}, xerr.Wrap(502, "wechat_request_failed", "failed to request wechat session", err)
+		return Session{}, xerr.Wrap(502, "wechat_request_failed", "failed to request wechat session", c.sanitizeError(err, code))
 	}
 	defer resp.Body.Close()
 	payload, err := io.ReadAll(io.LimitReader(resp.Body, maxSessionResponseSize+1))
@@ -116,6 +120,43 @@ func (c *Client) Code2Session(ctx context.Context, code string) (Session, error)
 		UnionID:    body.UnionID,
 		SessionKey: body.SessionKey,
 	}, nil
+}
+
+func (c *Client) sanitizeError(err error, code string) error {
+	if err == nil {
+		return nil
+	}
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		safeURL := sanitizeURL(urlErr.URL)
+		inner := c.redactSensitiveText(urlErr.Err.Error(), code)
+		return fmt.Errorf("%s %q: %s", urlErr.Op, safeURL, inner)
+	}
+	return errors.New(c.redactSensitiveText(err.Error(), code))
+}
+
+func (c *Client) redactSensitiveText(text string, code string) string {
+	if c.secret != "" {
+		text = strings.ReplaceAll(text, c.secret, "[redacted]")
+		text = strings.ReplaceAll(text, url.QueryEscape(c.secret), "[redacted]")
+	}
+	if code != "" {
+		text = strings.ReplaceAll(text, code, "[redacted]")
+		text = strings.ReplaceAll(text, url.QueryEscape(code), "[redacted]")
+	}
+	return text
+}
+
+func sanitizeURL(raw string) string {
+	if parsed, err := url.Parse(raw); err == nil {
+		parsed.RawQuery = ""
+		parsed.Fragment = ""
+		return parsed.String()
+	}
+	if idx := strings.IndexAny(raw, "?#"); idx >= 0 {
+		return raw[:idx]
+	}
+	return raw
 }
 
 func validWeChatIdentifier(value string, optional bool) bool {

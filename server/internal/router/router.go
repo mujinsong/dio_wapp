@@ -17,16 +17,24 @@ import (
 	"gorm.io/gorm"
 )
 
+type readyPinger interface {
+	Ping(context.Context) error
+}
+
 func New(cfg config.Config, gormDB *gorm.DB, authHandler *handler.AuthHandler, pointsHandler *handler.PointsHandler, shopHandler *handler.ShopHandler, adminGoodsHandler *handler.AdminGoodsHandler, adminStaffHandler *handler.AdminStaffHandler, goodsApprovalHandler *handler.GoodsApprovalHandler, adminReportHandler *handler.AdminReportHandler, staffWorkbenchHandler *handler.StaffWorkbenchHandler, adminOperationsHandler *handler.AdminOperationsHandler, jwtManager *service.JWTManager, authService *service.AuthService, rateStore middleware.DistributedRateStore) *server.Hertz {
 	h := server.New(
 		server.WithHostPorts(cfg.HTTPAddr),
 		server.WithReadTimeout(10*time.Second),
 		server.WithWriteTimeout(15*time.Second),
 		server.WithIdleTimeout(60*time.Second),
+		server.WithExitWaitTime(20*time.Second),
 		server.WithMaxRequestBodySize(64<<10),
 		server.WithMaxHeaderBytes(16<<10),
 	)
-	h.Use(middleware.RequestObservability(nil), recovery.Recovery())
+	h.Use(
+		middleware.RequestObservability(nil),
+		recovery.Recovery(recovery.WithRecoveryHandler(middleware.PanicRecoveryHandler(nil))),
+	)
 
 	h.GET("/healthz", func(ctx context.Context, c *app.RequestContext) {
 		c.JSON(consts.StatusOK, map[string]string{"status": "ok"})
@@ -43,7 +51,22 @@ func New(cfg config.Config, gormDB *gorm.DB, authHandler *handler.AuthHandler, p
 			response.Error(c, consts.StatusServiceUnavailable, "database_unavailable", "database is unavailable")
 			return
 		}
-		c.JSON(consts.StatusOK, map[string]string{"status": "ready"})
+		redisStatus := "disabled"
+		if pinger, ok := rateStore.(readyPinger); ok {
+			redisCtx, redisCancel := context.WithTimeout(ctx, time.Second)
+			redisErr := pinger.Ping(redisCtx)
+			redisCancel()
+			if redisErr != nil {
+				redisStatus = "degraded"
+				if c.Query("strict") == "1" {
+					response.Error(c, consts.StatusServiceUnavailable, "redis_unavailable", "redis is unavailable")
+					return
+				}
+			} else {
+				redisStatus = "ok"
+			}
+		}
+		c.JSON(consts.StatusOK, map[string]string{"status": "ready", "redis": redisStatus})
 	})
 
 	loginLimiter := middleware.NewDistributedFixedWindowLimiter(120, time.Minute, 10000, "dio:rate:login", rateStore)

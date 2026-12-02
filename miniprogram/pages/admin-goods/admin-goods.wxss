@@ -317,6 +317,50 @@
   font-weight: 900;
 }
 
+.goods-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 18rpx;
+}
+
+.goods-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 68rpx;
+  border: 1rpx solid #dde3ec;
+  border-radius: 8rpx;
+  background: #ffffff;
+  padding: 0 20rpx;
+  color: #172033;
+  font-size: 25rpx;
+}
+
+.low-stock-chip {
+  flex: 0 0 auto;
+  width: auto;
+  height: 68rpx;
+  margin: 0;
+  padding: 0 20rpx;
+  border: 1rpx solid #dde3ec;
+  border-radius: 8rpx;
+  background: #ffffff;
+  color: #475467;
+  font-size: 23rpx;
+  font-weight: 800;
+  line-height: 66rpx;
+}
+
+.low-stock-chip::after {
+  border: 0;
+}
+
+.low-stock-chip.active {
+  border-color: #b54708;
+  background: #fff4d6;
+  color: #b54708;
+}
+
 .list-title {
   margin: 34rpx 0 16rpx;
   color: #172033;

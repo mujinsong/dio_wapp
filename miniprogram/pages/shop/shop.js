@@ -24,22 +24,36 @@ const DEFINITIVE_EXCHANGE_REJECTIONS = [
   'rate_limited'
 ]
 
+function formatShortTime(raw) {
+  if (!raw) return ''
+  const date = new Date(raw)
+  if (!Number.isFinite(date.getTime())) return ''
+  const pad = value => String(value).padStart(2, '0')
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 function presentGoods(goods, balance) {
   return goods.map(item => {
     const soldOut = item.sold_out || item.stock <= 0
+    const lowStock = !soldOut && item.stock <= 5
     const purchaseLimit = Number(item.purchase_limit_per_user || 0)
     const exchangeCount = Number(item.user_exchange_count || 0)
     const limitActive = !!item.purchase_limit_active
     const limitReached = limitActive && (item.limit_reached || exchangeCount >= purchaseLimit)
     const canBuy = !soldOut && !limitReached && balance >= item.price_points
+    const limitEndsText = limitActive && item.purchase_limit_ends_at ? formatShortTime(item.purchase_limit_ends_at) : ''
     return Object.assign({}, item, {
       initial: (item.name || '兑').slice(0, 1),
       has_image: !!item.image_url,
-      stock_text: soldOut ? '已兑完' : `剩余 ${item.stock}`,
+      low_stock: lowStock,
+      stock_text: soldOut ? '已兑完' : (lowStock ? `仅剩 ${item.stock} 件` : `剩余 ${item.stock}`),
+      stock_class: lowStock ? 'stock-low' : '',
       price_text: `${item.price_points} PTS`,
       group_label: item.group_name || '未命名团体',
       has_limit: limitActive,
-      limit_text: limitActive ? `前 ${item.purchase_limit_hours} 小时限购 ${purchaseLimit} · 已兑 ${exchangeCount}` : '',
+      limit_text: limitActive
+        ? `前 ${item.purchase_limit_hours} 小时限购 ${purchaseLimit} · 已兑 ${exchangeCount}${limitEndsText ? ` · 至 ${limitEndsText}` : ''}`
+        : '',
       limit_reached: limitReached,
       can_buy: canBuy,
       disabled: !canBuy,
@@ -61,6 +75,8 @@ Page({
     balance: 0,
     groups: [],
     activeGroupId: 0,
+    keyword: '',
+    onlyBuyable: false,
     allGoods: [],
     goods: [],
     hasGoods: false,
@@ -73,6 +89,10 @@ Page({
 
   onShow() {
     this.loadPage()
+  },
+
+  onPullDownRefresh() {
+    this.loadPage().finally(() => wx.stopPullDownRefresh())
   },
 
   onHide() {
@@ -127,14 +147,48 @@ Page({
     this.applyGroup(groupId, this.data.allGoods, this.data.balance)
   },
 
-  applyGroup(groupId, allGoods, balance) {
-    const filtered = groupId > 0
+  handleKeywordInput(event) {
+    const keyword = event.detail.value || ''
+    this.setData({ keyword })
+    this.applyGroup(this.data.activeGroupId, this.data.allGoods, this.data.balance, keyword, this.data.onlyBuyable)
+  },
+
+  clearKeyword() {
+    this.setData({ keyword: '' })
+    this.applyGroup(this.data.activeGroupId, this.data.allGoods, this.data.balance, '', this.data.onlyBuyable)
+  },
+
+  toggleOnlyBuyable() {
+    const next = !this.data.onlyBuyable
+    this.setData({ onlyBuyable: next })
+    this.applyGroup(this.data.activeGroupId, this.data.allGoods, this.data.balance, this.data.keyword, next)
+  },
+
+  resetFilters() {
+    this.setData({ keyword: '', onlyBuyable: false })
+    this.applyGroup(this.data.activeGroupId, this.data.allGoods, this.data.balance, '', false)
+  },
+
+  applyGroup(groupId, allGoods, balance, keyword = this.data.keyword, onlyBuyable = this.data.onlyBuyable) {
+    const trimmed = String(keyword || '').trim().toLowerCase()
+    const scoped = groupId > 0
       ? allGoods.filter(item => item.group_id === groupId)
       : allGoods
+    let presented = presentGoods(scoped, balance)
+    if (trimmed) {
+      presented = presented.filter(item =>
+        String(item.name || '').toLowerCase().indexOf(trimmed) >= 0 ||
+        String(item.description || '').toLowerCase().indexOf(trimmed) >= 0 ||
+        String(item.group_name || '').toLowerCase().indexOf(trimmed) >= 0
+      )
+    }
+    if (onlyBuyable) {
+      presented = presented.filter(item => item.can_buy)
+    }
     this.setData({
-      goods: presentGoods(filtered, balance),
-      hasGoods: filtered.length > 0,
-      showEmpty: filtered.length === 0
+      goods: presented,
+      hasGoods: presented.length > 0,
+      showEmpty: presented.length === 0
     })
   },
 

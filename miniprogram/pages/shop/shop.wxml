@@ -25,9 +25,18 @@
     </view>
   </scroll-view>
 
+  <view wx:if="{{allGoods.length}}" class="filter-bar">
+    <view class="search-wrap">
+      <input class="search-input" value="{{keyword}}" placeholder="搜索商品名称或团体" confirm-type="search" bindinput="handleKeywordInput" />
+      <text wx:if="{{keyword}}" class="search-clear" bindtap="clearKeyword">×</text>
+    </view>
+    <button class="{{onlyBuyable ? 'filter-chip active' : 'filter-chip'}}" bindtap="toggleOnlyBuyable">只看可兑</button>
+  </view>
+
   <view wx:if="{{loading && !hasGoods}}" class="empty-panel">正在加载商品</view>
   <view wx:elif="{{showEmpty && !error}}" class="empty-panel">
-    暂无可兑换商品
+    <view>{{keyword || onlyBuyable ? '没有符合筛选条件的商品' : '暂无可兑换商品'}}</view>
+    <button wx:if="{{keyword || onlyBuyable}}" class="reset-filter-button" bindtap="resetFilters">清空筛选</button>
   </view>
 
   <view wx:if="{{hasGoods}}" class="goods-list">
@@ -48,7 +57,7 @@
         <view class="goods-desc">{{item.description}}</view>
         <view class="goods-meta">
           <text class="group-name">{{item.group_label}}</text>
-          <text>{{item.stock_text}}</text>
+          <text class="{{item.stock_class}}">{{item.stock_text}}</text>
           <text wx:if="{{item.has_limit}}" class="limit-label">{{item.limit_text}}</text>
         </view>
     <button class="exchange-button" disabled="{{item.disabled || buyingGoodsId}}" loading="{{buyingGoodsId == item.id}}" data-goods-id="{{item.id}}" catchtap="exchange">

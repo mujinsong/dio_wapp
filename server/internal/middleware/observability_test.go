@@ -12,6 +12,8 @@ import (
 	"dio_wapp/server/internal/response"
 
 	"github.com/cloudwego/hertz/pkg/app"
+	"github.com/cloudwego/hertz/pkg/app/middlewares/server/recovery"
+	"github.com/cloudwego/hertz/pkg/protocol/consts"
 )
 
 func TestNormalizedRequestIDAcceptsSafeValueAndReplacesUnsafeValue(t *testing.T) {
@@ -64,5 +66,35 @@ func TestRequestObservabilityLogsInternalErrorDetails(t *testing.T) {
 	logged := buf.String()
 	if !strings.Contains(logged, "db connection reset") || !strings.Contains(logged, "err-req-1234") {
 		t.Fatalf("expected error details and request_id in log, got %q", logged)
+	}
+}
+
+func TestRequestObservabilityLogsUserIDAndPanicRecoveryReturnsJSON(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	requestContext := app.NewContext(0)
+	requestContext.Request.Header.Set(requestIDHeader, "panic-req-1234")
+	requestContext.Request.Header.SetMethod("GET")
+	requestContext.Request.SetRequestURI("/api/v1/panic")
+	requestContext.SetHandlers([]app.HandlerFunc{
+		RequestObservability(logger),
+		recovery.Recovery(recovery.WithRecoveryHandler(PanicRecoveryHandler(logger))),
+		func(_ context.Context, c *app.RequestContext) {
+			c.Set(UserIDKey, uint64(42))
+			panic("boom")
+		},
+	})
+	requestContext.Next(context.Background())
+
+	if requestContext.Response.StatusCode() != consts.StatusInternalServerError {
+		t.Fatalf("expected 500 on panic, got %d", requestContext.Response.StatusCode())
+	}
+	body := string(requestContext.Response.Body())
+	if !strings.Contains(body, `"code":"internal_error"`) || !strings.Contains(body, `"request_id":"panic-req-1234"`) {
+		t.Fatalf("expected JSON error with request_id, got %q", body)
+	}
+	logged := buf.String()
+	if !strings.Contains(logged, "user_id=42") || !strings.Contains(logged, "http_panic_recovered") {
+		t.Fatalf("expected user_id and panic log, got %q", logged)
 	}
 }

@@ -17,6 +17,9 @@
 
   <view wx:if="{{activeTab === 'review' && canReview}}" class="review-toolbar">
     <picker mode="selector" range="{{reviewGroups}}" range-key="group_name" value="{{groupIndex}}" bindchange="handleGroupChange"><view class="group-picker">{{selectedGroupLabel}}</view></picker>
+    <view class="status-filter-row">
+      <button wx:for="{{reviewStatusFilters}}" wx:key="value" class="status-filter-btn {{reviewStatus === item.value ? 'active' : ''}}" data-status="{{item.value}}" bindtap="handleReviewStatus">{{item.label}}</button>
+    </view>
   </view>
 
   <view wx:if="{{activeTab === 'mine'}}">
@@ -39,10 +42,12 @@
         <view class="request-meta">{{item.target_text}} · {{item.submitter_text}} · {{item.created_text}}</view>
         <view class="request-source">原记录：{{item.source_text}} · {{item.original_text}}</view>
         <view class="request-reason">{{item.reason}}</view>
-        <view class="review-actions"><button class="reject-button" data-id="{{item.id}}" disabled="{{reviewingId}}" bindtap="reject">驳回</button><button class="approve-button" data-id="{{item.id}}" loading="{{reviewingId === item.id}}" disabled="{{reviewingId}}" bindtap="approve">批准冲正</button></view>
+        <view wx:if="{{item.review_remark || item.reviewed_text}}" class="review-remark">审批{{item.reviewed_text ? '（' + item.reviewed_text + '）' : ''}}：{{item.review_remark || '已处理'}}</view>
+        <view wx:if="{{item.can_review}}" class="review-actions"><button class="reject-button" data-id="{{item.id}}" disabled="{{reviewingId}}" bindtap="reject">驳回</button><button class="approve-button" data-id="{{item.id}}" loading="{{reviewingId === item.id}}" disabled="{{reviewingId}}" bindtap="approve">批准冲正</button></view>
+        <view wx:elif="{{item.self_restricted}}" class="self-hint">本人提交或涉及本人账户，需由其他审核人处理</view>
       </view>
     </view>
-    <view wx:elif="{{!error}}" class="empty-band">{{loading ? '正在加载申请' : '当前团体没有待审批冲正'}}</view>
+    <view wx:elif="{{!error}}" class="empty-band">{{loading ? '正在加载申请' : '当前筛选下暂无冲正记录'}}</view>
   </view>
 
   <view wx:if="{{!error && (activeTab === 'mine' ? mineRequests.length : reviewRequests.length)}}" class="empty-band">{{loading ? '正在加载' : (hasMore ? '上拉加载更多' : '已加载全部申请')}}</view>

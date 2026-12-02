@@ -11,6 +11,23 @@ const statusOptions = [
   { label: '下架', value: 'off_sale' }
 ]
 
+const requestStatusOptions = [
+  { label: '待审批', value: 'pending' },
+  { label: '已批准', value: 'approved' },
+  { label: '已驳回', value: 'rejected' },
+  { label: '全部', value: 'all' }
+]
+
+function buildRequestTabs(activeStatus, counts) {
+  const safeCounts = Object.assign({ pending: 0, approved: 0, rejected: 0, all: 0 }, counts || {})
+  return requestStatusOptions.map(item => ({
+    label: item.label,
+    value: item.value,
+    count: safeCounts[item.value] || 0,
+    tab_class: item.value === activeStatus ? 'req-tab active' : 'req-tab'
+  }))
+}
+
 function emptyForm() {
   return Object.assign({
     id: 0,
@@ -48,7 +65,8 @@ function presentRequests(items, isTeamLeader, currentUserId) {
     request_status_class: `request-status ${item.request_status}`,
     name_text: item.name || `商品 #${item.goods_id}`,
     review_text: item.review_remark || (item.request_status === 'pending' ? (isTeamLeader ? '等待团队负责人或管理员处理' : '等待负责人或管理员处理') : '未填写审批说明'),
-    submitter_text: `提交人 #${item.submitted_by}`,
+    submitter_text: item.submitter_name ? `提交人 ${item.submitter_name}` : `提交人 #${item.submitted_by}`,
+    reviewer_text: item.reviewed_by ? (item.reviewer_name ? `审核人 ${item.reviewer_name}` : `审核人 #${item.reviewed_by}`) : '',
     can_review: isTeamLeader && item.request_status === 'pending' && item.submitted_by !== currentUserId,
     schedule_text: item.action === 'delete'
       ? '批准后删除'
@@ -90,6 +108,9 @@ Page({
     hasGoods: false,
     requests: [],
     hasRequests: false,
+    requestFilter: 'pending',
+    requestTabs: buildRequestTabs('pending'),
+    requestCounts: { pending: 0, approved: 0, rejected: 0, all: 0 },
     requestCursor: 0,
     requestHasMore: false,
     requestLoadingMore: false,
@@ -139,12 +160,13 @@ Page({
       .finally(() => this.setData({ loading: false }))
   },
 
-  loadGroupData(groupId, isTeamLeader, currentUserId) {
+  loadGroupData(groupId, isTeamLeader, currentUserId, filter = this.data.requestFilter || 'pending') {
     const loadVersion = (this.groupLoadVersion || 0) + 1
     this.groupLoadVersion = loadVersion
-    this.setData({ loading: true, error: '' })
+    const requestFilter = isTeamLeader ? filter : 'all'
+    this.setData({ loading: true, error: '', requestFilter })
     const requestsPromise = isTeamLeader
-      ? staffGoods.listTeamRequests(groupId, 'all', 0, 20)
+      ? staffGoods.listTeamRequests(groupId, requestFilter, 0, 20)
       : staffGoods.listRequests(groupId, 0, 20)
     return Promise.all([staffGoods.listGoods(groupId), requestsPromise])
       .then(([goods, requestPage]) => {
@@ -152,11 +174,14 @@ Page({
           return
         }
         const requests = requestPage.items || []
+        const counts = requestPage.counts || this.data.requestCounts
         this.setData({
           goods: presentGoods(goods),
           hasGoods: goods.length > 0,
           requests: presentRequests(requests, isTeamLeader, currentUserId),
           hasRequests: requests.length > 0,
+          requestCounts: counts,
+          requestTabs: buildRequestTabs(requestFilter, counts),
           requestCursor: requestPage.next_cursor || 0,
           requestHasMore: !!requestPage.has_more,
           requestLoadingMore: false
@@ -185,7 +210,7 @@ Page({
     const loadVersion = this.groupLoadVersion
     this.setData({ requestLoadingMore: true })
     const action = this.data.isTeamLeader
-      ? staffGoods.listTeamRequests(group.group_id, 'all', this.data.requestCursor, 20)
+      ? staffGoods.listTeamRequests(group.group_id, this.data.requestFilter || 'pending', this.data.requestCursor, 20)
       : staffGoods.listRequests(group.group_id, this.data.requestCursor, 20)
     action
       .then(page => {
@@ -210,6 +235,17 @@ Page({
           this.setData({ requestLoadingMore: false })
         }
       })
+  },
+
+  handleRequestFilter(event) {
+    const filter = event.currentTarget.dataset.status
+    if (!this.data.isTeamLeader || !requestStatusOptions.some(item => item.value === filter) || filter === this.data.requestFilter) {
+      return
+    }
+    const group = this.data.staffGroups[this.data.groupIndex]
+    if (!group) return
+    this.setData({ requestFilter: filter, requestTabs: buildRequestTabs(filter, this.data.requestCounts) })
+    this.loadGroupData(group.group_id, true, this.data.currentUserId, filter)
   },
 
   handleGroupChange(event) {
@@ -356,6 +392,9 @@ Page({
       selectedStatusLabel: statusOptions[statusIndex].label,
       submitTitle: this.data.isTeamLeader ? '直接保存修改' : '提交修改申请'
     })
+    if (wx.pageScrollTo) {
+      wx.pageScrollTo({ scrollTop: 0, duration: 240 })
+    }
   },
 
   deleteGoods(event) {

@@ -13,6 +13,8 @@ const paymentMethods = [
   { label: '其他', value: 'other' }
 ]
 
+const quickCountPresets = [1, 2, 3, 5, 10]
+
 function normalizeToken(raw) {
   const text = (raw || '').trim()
   if (!text) {
@@ -46,6 +48,7 @@ Page({
     pointMode: 'quick',
     ticketPrice: '',
     ticketCount: '',
+    quickCountPresets,
     quickPoints: 0,
     paymentMethods,
     paymentMethodIndex: 0,
@@ -58,7 +61,18 @@ Page({
     error: ''
   },
 
-  onLoad() {
+  onLoad(options) {
+    this._preferredGroupId = Number(options && options.group_id) || 0
+    if (options && options.token) {
+      let decoded = options.token
+      try {
+        decoded = decodeURIComponent(options.token)
+      } catch (_) {}
+      this.setData({
+        rawScanText: decoded,
+        identityToken: normalizeToken(decoded)
+      })
+    }
     this.loadMe()
   },
 
@@ -70,7 +84,12 @@ Page({
     auth.me()
       .then(user => {
         const staffGroups = Array.isArray(user.staff_groups) ? user.staff_groups : []
-        this.setGroupState(staffGroups, 0)
+        let initialIndex = 0
+        if (this._preferredGroupId) {
+          const found = staffGroups.findIndex(group => group.group_id === this._preferredGroupId)
+          if (found >= 0) initialIndex = found
+        }
+        this.setGroupState(staffGroups, initialIndex)
       })
       .catch(err => {
         wx.showToast({ title: err.message || '获取员工信息失败', icon: 'none' })
@@ -127,6 +146,14 @@ Page({
     })
   },
 
+  selectTicketCount(event) {
+    const ticketCount = String(event.currentTarget.dataset.count || '')
+    this.setData({
+      ticketCount,
+      quickPoints: calculateQuickPoints(this.data.ticketPrice, ticketCount)
+    })
+  },
+
   handlePaymentMethodChange(event) {
     const paymentMethodIndex = Number(event.detail.value || 0)
     const method = this.data.paymentMethods[paymentMethodIndex] || this.data.paymentMethods[0]
@@ -145,7 +172,20 @@ Page({
       onlyFromCamera: true,
       scanType: ['qrCode'],
       success: res => {
-        const rawScanText = res.result || ''
+        const rawScanText = (res.result || '').trim()
+        if (rawScanText.indexOf('dio_redeem:') === 0) {
+          wx.showModal({
+            title: '识别到兑换核销码',
+            content: '该二维码是会员兑换订单的核销码，是否立即前往核销页？',
+            confirmText: '前往核销',
+            success: modal => {
+              if (modal.confirm) {
+                wx.redirectTo({ url: `/pages/staff-redeem-order/staff-redeem-order?token=${encodeURIComponent(rawScanText)}` })
+              }
+            }
+          })
+          return
+        }
         this.setData({
           rawScanText,
           identityToken: normalizeToken(rawScanText),

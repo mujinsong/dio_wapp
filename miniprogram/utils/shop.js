@@ -21,12 +21,14 @@ module.exports = {
     return request.post('/exchange/orders', { goods_id: goodsId, request_id: requestId, expected_price_points: expectedPricePoints }).then(result => result.result)
   },
 
-  listOrders(cursor, limit) {
-    const query = `?cursor=${cursor || 0}&limit=${limit || 20}`
+  listOrders(cursor, limit, status) {
+    const statusQuery = status && status !== 'all' ? `&status=${encodeURIComponent(status)}` : ''
+    const query = `?cursor=${cursor || 0}&limit=${limit || 20}${statusQuery}`
     return request.get(`/exchange/orders${query}`).then(result => result.page || {
       items: result.orders || [],
       next_cursor: 0,
-      has_more: false
+      has_more: false,
+      pending_count: 0
     })
   },
 

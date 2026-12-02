@@ -51,6 +51,22 @@ Page({
     }
   },
 
+  onPullDownRefresh() {
+    if (!wx.getStorageSync('token')) {
+      wx.stopPullDownRefresh()
+      return
+    }
+    this.handleRefresh().finally(() => wx.stopPullDownRefresh())
+  },
+
+  copyMemberNo() {
+    const memberNo = this.data.user && this.data.user.member_no
+    if (!memberNo || memberNo === '-') {
+      return
+    }
+    wx.setClipboardData({ data: String(memberNo) })
+  },
+
   handleLogin() {
     if (this.data.loading) return
     const version = this._authVersion = (this._authVersion || 0) + 1
@@ -75,7 +91,7 @@ Page({
   handleRefresh() {
     const version = this._authVersion = (this._authVersion || 0) + 1
     this.setData({ loading: true, error: '' })
-    auth.me()
+    return auth.me()
       .then(user => {
         if (version !== this._authVersion) return
         this.setData({ user: presentUser(user) })

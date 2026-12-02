@@ -35,9 +35,28 @@ function presentOrder(order) {
   })
 }
 
+const statusTabs = [
+  { key: 'all', label: '全部' },
+  { key: 'pending', label: '待核销' },
+  { key: 'redeemed', label: '已核销' },
+  { key: 'canceled', label: '已取消' },
+  { key: 'expired', label: '已过期' }
+]
+
+function presentStatusTabs(activeStatus, pendingCount) {
+  return statusTabs.map(tab => ({
+    key: tab.key,
+    label: tab.key === 'pending' && pendingCount > 0 ? `${tab.label} (${pendingCount})` : tab.label,
+    tab_class: tab.key === activeStatus ? 'status-tab active' : 'status-tab'
+  }))
+}
+
 Page({
   data: {
     orders: [],
+    statusFilter: 'all',
+    pendingCount: 0,
+    statusTabs: presentStatusTabs('all', 0),
     pendingExchanges: [],
     pendingExchangeRequest: null,
     recovering: false,
@@ -65,7 +84,7 @@ Page({
     this._pageSession = session.capture()
     this._listVersion = (this._listVersion || 0) + 1
     this._recoveryVersion = (this._recoveryVersion || 0) + 1
-    this.setData({ orders: [], pendingExchanges: [], pendingExchangeRequest: null,
+    this.setData({ orders: [], pendingCount: 0, statusTabs: presentStatusTabs(this.data.statusFilter || 'all', 0), pendingExchanges: [], pendingExchangeRequest: null,
       recovering: false, loading: false, loadingMore: false, cursor: 0, hasMore: false, showEmpty: false, error: '' })
     return true
   },
@@ -123,6 +142,18 @@ Page({
     }
   },
 
+  selectStatus(event) {
+    const nextStatus = event.currentTarget.dataset.status || 'all'
+    if (nextStatus === this.data.statusFilter && !this.data.error) {
+      return
+    }
+    this.setData({
+      statusFilter: nextStatus,
+      statusTabs: presentStatusTabs(nextStatus, this.data.pendingCount || 0)
+    })
+    return this.loadOrders(true)
+  },
+
   loadOrders(reset = true) {
     if (this._unloaded) return Promise.resolve()
     if (this.syncSession()) reset = true
@@ -136,13 +167,17 @@ Page({
       this.setData({ loadingMore: true, error: '' })
     }
     const cursor = reset ? 0 : this.data.cursor
-    return shop.listOrders(cursor, 20)
+    const statusFilter = this.data.statusFilter || 'all'
+    return shop.listOrders(cursor, 20, statusFilter)
       .then(page => {
         if (!current()) return
         const nextOrders = (page.items || []).map(presentOrder)
         const presented = reset ? nextOrders : this.data.orders.concat(nextOrders)
+        const pendingCount = Number.isFinite(page.pending_count) ? page.pending_count : (this.data.pendingCount || 0)
         this.setData({
           orders: presented,
+          pendingCount,
+          statusTabs: presentStatusTabs(statusFilter, pendingCount),
           showEmpty: presented.length === 0,
           cursor: page.next_cursor || 0,
           hasMore: !!page.has_more

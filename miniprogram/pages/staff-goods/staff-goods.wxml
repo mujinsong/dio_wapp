@@ -123,14 +123,20 @@
         <view class="section-note">{{requestSectionNote}}</view>
       </view>
     </view>
-    <view wx:if="{{!hasRequests}}" class="empty-panel small-empty">还没有提交记录</view>
+    <view wx:if="{{isTeamLeader}}" class="request-tabs">
+      <button wx:for="{{requestTabs}}" wx:key="value" class="{{item.tab_class}}" data-status="{{item.value}}" bindtap="handleRequestFilter">
+        <text>{{item.label}}</text>
+        <text class="req-tab-count">{{item.count}}</text>
+      </button>
+    </view>
+    <view wx:if="{{!hasRequests}}" class="empty-panel small-empty">{{isTeamLeader ? '当前筛选下暂无申请记录' : '还没有提交记录'}}</view>
     <view wx:else class="request-list">
       <view wx:for="{{requests}}" wx:key="id" class="request-row">
         <view class="request-top">
           <view class="request-name">{{item.name_text}}</view>
           <text class="{{item.request_status_class}}">{{item.request_status_text}}</text>
         </view>
-        <view class="request-meta">{{item.action_text}} · {{item.group_name}} · {{item.submitter_text}} · {{item.schedule_text}} · #{{item.id}}</view>
+        <view class="request-meta">{{item.action_text}} · {{item.group_name}} · {{item.submitter_text}}{{item.reviewer_text ? ' · ' + item.reviewer_text : ''}} · {{item.schedule_text}} · #{{item.id}}</view>
         <view class="review-text">{{item.review_text}}</view>
         <view wx:if="{{item.can_review}}" class="review-actions">
           <view class="review-button reject-review" data-id="{{item.id}}" bindtap="rejectRequest">驳回</view>

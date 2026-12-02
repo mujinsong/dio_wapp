@@ -9,13 +9,22 @@
     </button>
   </view>
 
+  <scroll-view class="status-tabs" scroll-x enhanced show-scrollbar="{{false}}">
+    <view class="status-tabs-inner">
+      <button wx:for="{{statusTabs}}" wx:key="key" class="{{item.tab_class}}" data-status="{{item.key}}" bindtap="selectStatus">
+        {{item.label}}
+      </button>
+    </view>
+  </scroll-view>
+
   <view wx:if="{{loading && !orders.length}}" class="state-panel">
     正在加载订单
   </view>
 
   <view wx:elif="{{showEmpty}}" class="empty-panel">
-    <view class="empty-title">暂无兑换订单</view>
-    <button class="primary-button" bindtap="goShop">去积分商店</button>
+    <view class="empty-title">{{statusFilter === 'all' ? '暂无兑换订单' : '当前筛选下暂无订单'}}</view>
+    <button wx:if="{{statusFilter !== 'all'}}" class="secondary-button" data-status="all" bindtap="selectStatus">查看全部订单</button>
+    <button wx:else class="primary-button" bindtap="goShop">去积分商店</button>
   </view>
 
   <view wx:else class="order-list">

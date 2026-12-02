@@ -73,6 +73,41 @@ func TestMockCodeRejectsInvalidOpenID(t *testing.T) {
 	assertWeChatErrorCode(t, err, "invalid_code")
 }
 
+func TestCode2SessionRedactsSecretAndCodeOnTransportError(t *testing.T) {
+	client := NewClient("production", "test-app", "super-secret-value-123", false)
+	client.endpoint = "https://wechat.test/sns/jscode2session"
+	client.httpClient.Transport = roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+		return nil, errors.New("dial tcp: i/o timeout")
+	})
+
+	_, err := client.Code2Session(context.Background(), "sensitive-js-code-456")
+	assertWeChatErrorCode(t, err, "wechat_request_failed")
+	if strings.Contains(err.Error(), "super-secret-value-123") || strings.Contains(err.Error(), "sensitive-js-code-456") {
+		t.Fatalf("expected credentials redacted from error, got: %s", err.Error())
+	}
+	if !strings.Contains(err.Error(), "https://wechat.test/sns/jscode2session") {
+		t.Fatalf("expected sanitized endpoint path in error, got: %s", err.Error())
+	}
+}
+
+func TestCode2SessionBlocksRedirects(t *testing.T) {
+	var requests atomic.Int64
+	client := NewClient("production", "test-app", "super-secret-value-123", false)
+	client.endpoint = "https://wechat.test/sns/jscode2session"
+	client.httpClient.Transport = roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+		requests.Add(1)
+		resp := testResponse(http.StatusFound, "")
+		resp.Header.Set("Location", "https://evil.example/steal")
+		return resp, nil
+	})
+
+	_, err := client.Code2Session(context.Background(), "login-code")
+	assertWeChatErrorCode(t, err, "wechat_request_failed")
+	if requests.Load() != 1 {
+		t.Fatalf("expected redirect not to be followed, got %d requests", requests.Load())
+	}
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (fn roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {

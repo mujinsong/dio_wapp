@@ -65,9 +65,9 @@ gzip -dc "$backup_file" | compose exec -T -e RESTORE_DATABASE="$restore_database
   'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$RESTORE_DATABASE"'
 
 table_count=$(compose exec -T -e RESTORE_DATABASE="$restore_database" mysql sh -c \
-  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --batch --skip-column-names "$RESTORE_DATABASE" -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('\''schema_migrations'\'', '\''users'\'', '\''point_ledgers'\'', '\''goods'\'', '\''exchange_orders'\'')"')
-if [ "$table_count" -ne 5 ]; then
-  echo "restore check failed: one or more core tables are missing" >&2
+  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --batch --skip-column-names "$RESTORE_DATABASE" -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('\''schema_migrations'\'', '\''users'\'', '\''agency_point_accounts'\'', '\''point_ledgers'\'', '\''point_grant_requests'\'', '\''point_correction_requests'\'', '\''goods'\'', '\''exchange_orders'\'', '\''stock_movements'\'', '\''idempotency_records'\'')"')
+if [ "$table_count" -ne 10 ]; then
+  echo "restore check failed: one or more core tables are missing ($table_count/10)" >&2
   exit 1
 fi
 

@@ -58,6 +58,8 @@ Page({
     orderId: 0,
     order: null,
     redeemQR: null,
+    qrImage: '',
+    countdownText: '',
     loading: true,
     qrLoading: false,
     canceling: false,
@@ -86,10 +88,16 @@ Page({
     }
   },
 
+  onHide() {
+    this.clearExpiryTimer()
+  },
+
   onUnload() {
     this._unloaded = true
     this._loadVersion = (this._loadVersion || 0) + 1
     this._qrVersion = (this._qrVersion || 0) + 1
+    this.clearExpiryTimer()
+    this.removeQRCodeFile(this.data.qrImage)
   },
 
   loadDetail(preserveQR = false) {
@@ -99,18 +107,30 @@ Page({
     const snapshot = session.capture()
     const version = this._loadVersion = (this._loadVersion || 0) + 1
     const keepQR = Boolean(preserveQR && this.data.redeemQR)
-    this.setData(keepQR ? { loading: true, error: '' } : { loading: true, error: '', redeemQR: null })
+    this.clearExpiryTimer()
+    if (!keepQR) {
+      this.removeQRCodeFile(this.data.qrImage)
+    }
+    this.setData(keepQR ? { loading: true, error: '' } : { loading: true, error: '', redeemQR: null, qrImage: '' })
     return shop.getOrder(this.data.orderId)
       .then(order => {
         if (this._unloaded || version !== this._loadVersion || !session.isCurrent(snapshot)) return null
         const presented = presentOrder(order)
+        if (!presented.can_redeem) {
+          this.removeQRCodeFile(this.data.qrImage)
+        }
         this.setData({
           order: presented,
           hasOrder: true,
-          redeemQR: presented.can_redeem ? (keepQR ? this.data.redeemQR : null) : null
+          redeemQR: presented.can_redeem ? (keepQR ? this.data.redeemQR : null) : null,
+          qrImage: presented.can_redeem ? (keepQR ? this.data.qrImage : '') : '',
+          countdownText: ''
         })
-        if (presented.can_redeem && !keepQR) {
-          return this.loadRedeemQRCode()
+        if (presented.can_redeem) {
+          this.startExpiryTimer(presented.expires_at)
+          if (!keepQR) {
+            return this.loadRedeemQRCode()
+          }
         }
         return null
       })
@@ -137,7 +157,7 @@ Page({
     return shop.createRedeemQRCode(this.data.orderId)
       .then(qr => {
         if (this._unloaded || version !== this._qrVersion || !session.isCurrent(snapshot)) return
-        this.setData({ redeemQR: qr })
+        this.renderRedeemQRCode(qr, version, snapshot)
       })
       .catch(err => {
         if (this._unloaded || version !== this._qrVersion || err.code === 'session_changed') return
@@ -150,6 +170,81 @@ Page({
           this.setData({ qrLoading: false })
         }
       })
+  },
+
+  renderRedeemQRCode(qr, version, snapshot) {
+    const raw = qr && qr.qr_image ? qr.qr_image : ''
+    if (!raw || raw.indexOf('base64,') < 0 || !wx.getFileSystemManager || !wx.env || !wx.env.USER_DATA_PATH) {
+      this.setData({ redeemQR: qr, qrImage: raw })
+      return
+    }
+    const base64Data = raw.split('base64,')[1]
+    const filePath = `${wx.env.USER_DATA_PATH}/redeem-qr-${this.data.orderId}-${Date.now()}.png`
+    wx.getFileSystemManager().writeFile({
+      filePath,
+      data: base64Data,
+      encoding: 'base64',
+      success: () => {
+        if (this._unloaded || version !== this._qrVersion || !session.isCurrent(snapshot)) {
+          this.removeQRCodeFile(filePath)
+          return
+        }
+        const previousImage = this.data.qrImage
+        this.setData({ redeemQR: qr, qrImage: filePath })
+        this.removeQRCodeFile(previousImage)
+      },
+      fail: () => {
+        if (this._unloaded || version !== this._qrVersion || !session.isCurrent(snapshot)) return
+        this.setData({ redeemQR: qr, qrImage: raw })
+      }
+    })
+  },
+
+  startExpiryTimer(expiresAt) {
+    this.clearExpiryTimer()
+    const expiresAtMs = new Date(expiresAt).getTime()
+    if (!Number.isFinite(expiresAtMs)) {
+      return
+    }
+    const update = () => {
+      if (this._unloaded) {
+        this.clearExpiryTimer()
+        return
+      }
+      const remainingSeconds = Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000))
+      if (remainingSeconds <= 0) {
+        this.clearExpiryTimer()
+        this.setData({ countdownText: '已过核销截止时间，正在刷新状态' })
+        this.loadDetail(false)
+        return
+      }
+      const hours = Math.floor(remainingSeconds / 3600)
+      const minutes = Math.floor((remainingSeconds % 3600) / 60)
+      const seconds = remainingSeconds % 60
+      const pad = value => String(value).padStart(2, '0')
+      const text = hours > 0
+        ? `剩余 ${hours}小时${pad(minutes)}分${pad(seconds)}秒`
+        : `剩余 ${minutes}分${pad(seconds)}秒`
+      this.setData({ countdownText: text })
+    }
+    update()
+    if (expiresAtMs > Date.now() && !this._unloaded) {
+      this.expiryTimer = setInterval(update, 1000)
+    }
+  },
+
+  clearExpiryTimer() {
+    if (this.expiryTimer) {
+      clearInterval(this.expiryTimer)
+      this.expiryTimer = null
+    }
+  },
+
+  removeQRCodeFile(filePath) {
+    if (!filePath || !wx.getFileSystemManager || !wx.env || !wx.env.USER_DATA_PATH || filePath.indexOf(wx.env.USER_DATA_PATH) !== 0) {
+      return
+    }
+    wx.getFileSystemManager().unlink({ filePath, fail: () => {} })
   },
 
   refreshQRCode() {
@@ -197,9 +292,13 @@ Page({
             }
           }
         }
+        this.clearExpiryTimer()
+        this.removeQRCodeFile(this.data.qrImage)
         this.setData({
           order: presentOrder(result.order),
           redeemQR: null,
+          qrImage: '',
+          countdownText: '',
           pendingCancelRequest: null
         })
         wx.showToast({ title: `已退回 ${result.order.points_cost} 积分`, icon: 'none' })
@@ -235,5 +334,13 @@ Page({
       return
     }
     wx.setClipboardData({ data: order.order_no })
+  },
+
+  retry() {
+    this.loadDetail(false)
+  },
+
+  goBack() {
+    wx.navigateBack()
   }
 })

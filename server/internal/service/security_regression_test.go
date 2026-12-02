@@ -448,3 +448,148 @@ func TestBackfillCreatesAgencyScopedBalances(t *testing.T) {
 		t.Fatalf("expected ledger-derived balance 30, got %d", account.Balance)
 	}
 }
+
+func TestReviewerCannotReviewSelfTargetedGrantOrCorrection(t *testing.T) {
+	db := newCatalogDBForTest(t)
+	points := NewPointsService(db, &AuthService{db: db})
+	agency := model.Agency{Name: "分离审批事务所", Status: model.MemberStatusNormal}
+	staff := model.User{OpenID: "sep_staff", Status: model.UserStatusNormal}
+	leader := model.User{OpenID: "sep_leader", Status: model.UserStatusNormal, PointsBalance: 10000}
+	for _, value := range []any{&agency, &staff, &leader} {
+		if err := db.Create(value).Error; err != nil {
+			t.Fatalf("create fixture: %v", err)
+		}
+	}
+	group := model.IdolGroup{AgencyID: agency.ID, Name: "分离审批团", Status: model.MemberStatusNormal}
+	db.Create(&group)
+	db.Create(&model.StaffMember{AgencyID: agency.ID, GroupID: group.ID, UserID: staff.ID, Role: model.StaffRoleStaff, Status: model.MemberStatusNormal})
+	db.Create(&model.StaffMember{AgencyID: agency.ID, GroupID: group.ID, UserID: leader.ID, Role: model.StaffRoleTeamLeader, Status: model.MemberStatusNormal})
+	db.Create(&model.AgencyPointAccount{AgencyID: agency.ID, UserID: leader.ID, Balance: 10000})
+
+	grant := model.PointGrantRequest{
+		AgencyID: agency.ID, GroupID: group.ID, UserID: leader.ID, SubmittedBy: staff.ID,
+		GrantMode: model.PointGrantModeManual, Points: 10000,
+		RequestStatus: model.ApprovalStatusPending, ClientRequestID: "self_target_grant_01",
+	}
+	db.Create(&grant)
+	_, err := points.ReviewPointGrant(context.Background(), leader.ID, grant.ID, true, "批准给自己")
+	assertSecurityErrorCode(t, err, "cannot_review_own_request")
+
+	ledger := model.PointLedger{
+		AgencyID: agency.ID, GroupID: group.ID, UserID: leader.ID,
+		BeforePoints: 0, DeltaPoints: 10000, AfterPoints: 10000,
+		Type: PointLedgerStaffAdd, OperatorID: staff.ID,
+	}
+	db.Create(&ledger)
+	approvedGrant := model.PointGrantRequest{
+		AgencyID: agency.ID, GroupID: group.ID, UserID: leader.ID, SubmittedBy: staff.ID,
+		GrantMode: model.PointGrantModeManual, Points: 10000,
+		RequestStatus: model.ApprovalStatusApproved, LedgerID: &ledger.ID, ClientRequestID: "self_target_grant_02",
+	}
+	db.Create(&approvedGrant)
+	correction := model.PointCorrectionRequest{
+		AgencyID: agency.ID, GroupID: group.ID, OriginalGrantRequestID: approvedGrant.ID, OriginalLedgerID: ledger.ID,
+		UserID: leader.ID, SubmittedBy: staff.ID, Points: 10000, Reason: "误发给负责人",
+		RequestStatus: model.ApprovalStatusPending, ClientRequestID: "self_target_corr_01",
+	}
+	db.Create(&correction)
+	_, err = points.ReviewPointCorrection(context.Background(), leader.ID, correction.ID, false, "驳回对自己的冲正")
+	assertSecurityErrorCode(t, err, "cannot_review_own_request")
+}
+
+func TestRedeemOrderChecksStaffPermissionBeforeOrderState(t *testing.T) {
+	db := newCatalogDBForTest(t)
+	agency := model.Agency{Name: "核销权限事务所", Status: model.MemberStatusNormal}
+	member := model.User{OpenID: "redeem_member", Status: model.UserStatusNormal}
+	outsider := model.User{OpenID: "redeem_outsider", Status: model.UserStatusNormal}
+	db.Create(&agency)
+	db.Create(&member)
+	db.Create(&outsider)
+	group := model.IdolGroup{AgencyID: agency.ID, Name: "核销团", Status: model.MemberStatusNormal}
+	db.Create(&group)
+	goods := model.Goods{AgencyID: agency.ID, GroupID: group.ID, Name: "周边", PricePoints: 10, Stock: 5, Status: model.GoodsStatusOnSale}
+	db.Create(&goods)
+
+	rawToken := "abcdef0123456789abcdef0123456789"
+	order := model.ExchangeOrder{
+		OrderNo: "DIO-PERM-001", AgencyID: agency.ID, GroupID: group.ID, UserID: member.ID,
+		GoodsID: goods.ID, GoodsName: goods.Name, PointsCost: 10,
+		Status: model.ExchangeOrderStatusRedeemed, RedeemTokenHash: tokenHash(rawToken),
+	}
+	db.Create(&order)
+
+	shop := NewShopService(db, agency.ID)
+	_, err := shop.RedeemOrderByStaff(context.Background(), outsider.ID, RedeemQRPrefix+rawToken, "redeem_perm_check_01")
+	assertSecurityErrorCode(t, err, "staff_group_forbidden")
+}
+
+func TestShopListOrdersFiltersByStatusAndReturnsPendingCount(t *testing.T) {
+	db := newCatalogDBForTest(t)
+	agency := model.Agency{Name: "订单筛选事务所", Status: model.MemberStatusNormal}
+	member := model.User{OpenID: "filter_member", Status: model.UserStatusNormal}
+	db.Create(&agency)
+	db.Create(&member)
+	group := model.IdolGroup{AgencyID: agency.ID, Name: "筛选团", Status: model.MemberStatusNormal}
+	db.Create(&group)
+	goods := model.Goods{AgencyID: agency.ID, GroupID: group.ID, Name: "拍立得", PricePoints: 20, Stock: 10, Status: model.GoodsStatusOnSale}
+	db.Create(&goods)
+
+	future := time.Now().Add(time.Hour)
+	db.Create(&model.ExchangeOrder{OrderNo: "ORD-P1", AgencyID: agency.ID, GroupID: group.ID, UserID: member.ID, GoodsID: goods.ID, GoodsName: goods.Name, PointsCost: 20, Status: model.ExchangeOrderStatusPending, RedeemTokenHash: "h1", ExpiresAt: &future})
+	db.Create(&model.ExchangeOrder{OrderNo: "ORD-R1", AgencyID: agency.ID, GroupID: group.ID, UserID: member.ID, GoodsID: goods.ID, GoodsName: goods.Name, PointsCost: 20, Status: model.ExchangeOrderStatusRedeemed, RedeemTokenHash: "h2"})
+	db.Create(&model.ExchangeOrder{OrderNo: "ORD-C1", AgencyID: agency.ID, GroupID: group.ID, UserID: member.ID, GoodsID: goods.ID, GoodsName: goods.Name, PointsCost: 20, Status: model.ExchangeOrderStatusCanceled, RedeemTokenHash: "h3"})
+
+	shop := NewShopService(db, agency.ID)
+	pendingPage, err := shop.ListOrdersPageByStatus(context.Background(), member.ID, model.ExchangeOrderStatusPending, 0, 20)
+	if err != nil {
+		t.Fatalf("list pending orders: %v", err)
+	}
+	if len(pendingPage.Items) != 1 || pendingPage.Items[0].OrderNo != "ORD-P1" || pendingPage.PendingCount != 1 {
+		t.Fatalf("unexpected pending page: %+v", pendingPage)
+	}
+	canceledPage, err := shop.ListOrdersPageByStatus(context.Background(), member.ID, model.ExchangeOrderStatusCanceled, 0, 20)
+	if err != nil {
+		t.Fatalf("list canceled orders: %v", err)
+	}
+	if len(canceledPage.Items) != 1 || canceledPage.Items[0].OrderNo != "ORD-C1" || canceledPage.PendingCount != 1 {
+		t.Fatalf("unexpected canceled page: %+v", canceledPage)
+	}
+	_, err = shop.ListOrdersPageByStatus(context.Background(), member.ID, "bogus", 0, 20)
+	assertSecurityErrorCode(t, err, "invalid_order_status")
+}
+
+func TestTeamLeaderGoodsRequestsIncludeCountsAndNames(t *testing.T) {
+	db := newCatalogDBForTest(t)
+	agency := model.Agency{Name: "审批名称事务所", Status: model.MemberStatusNormal}
+	staff := model.User{OpenID: "goods_staff", Nickname: "小员工", Status: model.UserStatusNormal}
+	leader := model.User{OpenID: "goods_leader", Nickname: "大队长", Status: model.UserStatusNormal}
+	db.Create(&agency)
+	db.Create(&staff)
+	db.Create(&leader)
+	group := model.IdolGroup{AgencyID: agency.ID, Name: "星光团", Status: model.MemberStatusNormal}
+	db.Create(&group)
+	db.Create(&model.StaffMember{AgencyID: agency.ID, GroupID: group.ID, UserID: staff.ID, DisplayName: "物贩小红", Role: model.StaffRoleStaff, Status: model.MemberStatusNormal})
+	db.Create(&model.StaffMember{AgencyID: agency.ID, GroupID: group.ID, UserID: leader.ID, DisplayName: "团长阿明", Role: model.StaffRoleTeamLeader, Status: model.MemberStatusNormal})
+
+	svc := NewGoodsApprovalService(db, &AuthService{db: db}, agency.ID)
+	submitted, err := svc.Submit(context.Background(), staff.ID, StaffGoodsRequestInput{
+		Action: model.GoodsChangeActionCreate, GroupID: group.ID, Name: "新品徽章", PricePoints: 15, Stock: 10, Status: model.GoodsStatusOnSale, RequestID: "leader_cnt_req_01",
+	})
+	if err != nil {
+		t.Fatalf("submit goods request: %v", err)
+	}
+	page, err := svc.ListTeamLeaderRequests(context.Background(), leader.ID, group.ID, model.ApprovalStatusPending, 0, 20)
+	if err != nil {
+		t.Fatalf("list team leader requests: %v", err)
+	}
+	if page.Counts.Pending != 1 || page.Counts.All != 1 || len(page.Items) != 1 || page.Items[0].SubmitterName != "物贩小红" {
+		t.Fatalf("unexpected team leader page: %+v", page)
+	}
+	reviewed, err := svc.Review(context.Background(), leader.ID, submitted.ID, true, "同意上架")
+	if err != nil {
+		t.Fatalf("review goods request: %v", err)
+	}
+	if reviewed.ReviewerName != "团长阿明" || reviewed.SubmitterName != "物贩小红" {
+		t.Fatalf("expected display names on reviewed dto, got %+v", reviewed)
+	}
+}

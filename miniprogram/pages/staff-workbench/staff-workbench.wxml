@@ -13,6 +13,8 @@
     <picker mode="date" value="{{date}}" start="{{minDate}}" end="{{maxDate}}" bindchange="handleDateChange">
       <view class="date-control">{{date}}</view>
     </picker>
+    <button class="date-shortcut" data-offset="0" bindtap="selectDateOffset">今天</button>
+    <button class="date-shortcut" data-offset="-1" bindtap="selectDateOffset">昨天</button>
     <button class="refresh-control" loading="{{loading}}" disabled="{{loading}}" bindtap="loadWorkbench">刷新</button>
   </view>
 
@@ -33,7 +35,7 @@
   <view class="metric-grid">
     <view class="metric-item"><text class="metric-label">售券金额</text><text class="metric-value">¥{{summary.ticket_sales_amount || 0}}</text><text class="metric-note">{{summary.ticket_sales_count || 0}} 笔</text></view>
     <view class="metric-item"><text class="metric-label">净入账积分</text><text class="metric-value">{{summary.approved_points || 0}}</text><text class="metric-note">有效 {{summary.approved_grant_count || 0}} 笔 · 冲正 {{summary.corrected_points || 0}}</text></view>
-    <view class="metric-item"><text class="metric-label">待审批积分</text><text class="metric-value pending">{{summary.pending_points || 0}}</text><text class="metric-note">{{summary.pending_grant_count || 0}} 笔</text></view>
+    <view class="metric-item"><text class="metric-label">待审批积分</text><text class="metric-value pending">{{summary.pending_points || 0}}</text><text class="metric-note">{{summary.pending_grant_count || 0}} 笔{{summary.rejected_grant_count ? ' · 驳回 ' + summary.rejected_grant_count + ' 笔' : ''}}</text></view>
     <view class="metric-item"><text class="metric-label">核销订单</text><text class="metric-value">{{summary.redeem_count || 0}}</text><text class="metric-note">{{summary.redeemed_points || 0}} PTS</text></view>
   </view>
 
@@ -48,8 +50,8 @@
   <view class="record-head">
     <view class="section-title">我的记录</view>
     <view class="tab-control">
-      <button class="tab-option {{activeTab === 'grants' ? 'active' : ''}}" data-tab="grants" bindtap="setTab">售券/积分</button>
-      <button class="tab-option {{activeTab === 'redeems' ? 'active' : ''}}" data-tab="redeems" bindtap="setTab">核销</button>
+      <button class="tab-option {{activeTab === 'grants' ? 'active' : ''}}" data-tab="grants" bindtap="setTab">售券/积分 ({{grantRecords.length}})</button>
+      <button class="tab-option {{activeTab === 'redeems' ? 'active' : ''}}" data-tab="redeems" bindtap="setTab">核销 ({{redeemRecords.length}})</button>
     </view>
   </view>
 
@@ -61,6 +63,7 @@
           <view class="record-title"><text>{{item.title_text}}</text><text class="{{item.status_class}}">{{item.status_text}}</text></view>
           <view class="record-meta">{{item.user_text}} · {{item.payment_text || '积分录入'}}</view>
           <view wx:if="{{item.sale_no}}" class="record-meta">{{item.sale_no}}</view>
+          <view wx:if="{{item.remark}}" class="record-meta">备注：{{item.remark}}</view>
           <view wx:if="{{item.review_remark}}" class="record-note">{{item.review_remark}}</view>
           <view wx:if="{{item.correction_text}}" class="correction-state">{{item.correction_text}}</view>
           <button wx:if="{{item.can_correct}}" class="correction-button" data-id="{{item.id}}" bindtap="requestCorrection">申请冲正</button>

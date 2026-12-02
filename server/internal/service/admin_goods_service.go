@@ -359,6 +359,9 @@ func (s *AdminGoodsService) CreateGoods(ctx context.Context, operatorID uint64, 
 		if err := recordStockMovement(tx, goods, 0, goods.Stock, model.StockMovementInitial, operatorID, goods.ID, "管理员创建商品初始库存"); err != nil {
 			return err
 		}
+		if err := tx.First(&goods, goods.ID).Error; err != nil {
+			return err
+		}
 		result, err = loadGoodsDTO(ctx, tx, goods)
 		if err != nil {
 			return err
@@ -430,6 +433,9 @@ func (s *AdminGoodsService) UpdateGoods(ctx context.Context, operatorID uint64, 
 		var locked model.Goods
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, goods.ID).Error; err != nil {
 			return err
+		}
+		if locked.Status == model.GoodsStatusDeleted {
+			return xerr.New(404, "goods_not_found", "goods not found")
 		}
 		if !locked.UpdatedAt.Equal(*input.ExpectedUpdatedAt) {
 			return xerr.New(409, "goods_snapshot_changed", "goods changed while being edited")

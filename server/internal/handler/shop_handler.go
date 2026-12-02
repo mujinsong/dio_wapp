@@ -135,7 +135,8 @@ func (h *ShopHandler) ListOrders(ctx context.Context, c *app.RequestContext) {
 		response.Error(c, consts.StatusBadRequest, "invalid_pagination", "cursor or limit is invalid")
 		return
 	}
-	page, err := h.shopService.ListOrdersPage(ctx, userID, cursor, limit)
+	status := strings.TrimSpace(c.Query("status"))
+	page, err := h.shopService.ListOrdersPageByStatus(ctx, userID, status, cursor, limit)
 	if err != nil {
 		response.FromError(c, err)
 		return

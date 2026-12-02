@@ -98,7 +98,8 @@ func (s *PointsService) SubmitStaffGrant(ctx context.Context, operatorID uint64,
 		if err != nil {
 			return err
 		}
-		if err := reserveStaffDailyGrant(tx, operatorID, input.Points, time.Now()); err != nil {
+		now := time.Now()
+		if err := reserveStaffDailyGrant(tx, operatorID, input.Points, now); err != nil {
 			return err
 		}
 
@@ -146,6 +147,7 @@ func (s *PointsService) SubmitStaffGrant(ctx context.Context, operatorID uint64,
 			Remark:          input.Remark,
 			RequestStatus:   requestStatus,
 			ClientRequestID: requestID,
+			CreatedAt:       now,
 		}
 		if err := tx.Create(&grant).Error; err != nil {
 			return err
@@ -275,6 +277,9 @@ func (s *PointsService) ReviewPointGrant(ctx context.Context, reviewerID uint64,
 	if initial.SubmittedBy == reviewerID {
 		return PointGrantRequestDTO{}, xerr.New(403, "cannot_review_own_request", "reviewer cannot review own request")
 	}
+	if initial.UserID == reviewerID {
+		return PointGrantRequestDTO{}, xerr.New(403, "cannot_review_own_request", "reviewer cannot review a point grant targeting themselves")
+	}
 
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var grant model.PointGrantRequest
@@ -285,7 +290,7 @@ func (s *PointsService) ReviewPointGrant(ctx context.Context, reviewerID uint64,
 		if err != nil {
 			return err
 		}
-		if (!isAdmin && !isLeader) || grant.SubmittedBy == reviewerID {
+		if (!isAdmin && !isLeader) || grant.SubmittedBy == reviewerID || grant.UserID == reviewerID {
 			return xerr.New(403, "point_grant_review_forbidden", "reviewer no longer has permission for this group")
 		}
 		if grant.RequestStatus != model.ApprovalStatusPending {
@@ -448,25 +453,44 @@ func validPaymentMethod(value string) bool {
 }
 
 func lockActiveStaffMember(tx *gorm.DB, userID uint64, agencyID uint64, groupID uint64) (model.StaffMember, error) {
+	var user model.User
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "status").First(&user, userID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff has no permission for this group")
+		}
+		return model.StaffMember{}, err
+	}
+	if user.Status != model.UserStatusNormal {
+		return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff user is disabled")
+	}
+	var agency model.Agency
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "status").First(&agency, agencyID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff group is unavailable")
+		}
+		return model.StaffMember{}, err
+	}
+	if agency.Status != model.MemberStatusNormal {
+		return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff group is unavailable")
+	}
+	var group model.IdolGroup
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "agency_id", "status").First(&group, groupID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff group is unavailable")
+		}
+		return model.StaffMember{}, err
+	}
+	if group.AgencyID != agencyID || group.Status != model.MemberStatusNormal {
+		return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff group is unavailable")
+	}
 	var member model.StaffMember
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
 		Where("user_id = ? AND agency_id = ? AND group_id = ? AND status = ?", userID, agencyID, groupID, model.MemberStatusNormal).
 		First(&member).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff has no permission for this group")
 		}
 		return model.StaffMember{}, err
-	}
-	var count int64
-	if err := tx.Model(&model.IdolGroup{}).
-		Joins("JOIN agencies ON agencies.id = idol_groups.agency_id").
-		Where("idol_groups.id = ? AND idol_groups.agency_id = ?", groupID, agencyID).
-		Where("idol_groups.status = ? AND agencies.status = ?", model.MemberStatusNormal, model.MemberStatusNormal).
-		Count(&count).Error; err != nil {
-		return model.StaffMember{}, err
-	}
-	if count == 0 {
-		return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff group is unavailable")
 	}
 	return member, nil
 }

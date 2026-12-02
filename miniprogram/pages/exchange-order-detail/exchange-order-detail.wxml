@@ -52,8 +52,9 @@
 
     <view wx:if="{{order.can_redeem}}" class="qr-panel">
       <view class="panel-title">现场核销码</view>
+      <view wx:if="{{countdownText}}" class="countdown-pill">{{countdownText}}</view>
       <view class="qr-box">
-        <image wx:if="{{redeemQR.qr_image}}" class="qr-image" src="{{redeemQR.qr_image}}" mode="aspectFit"></image>
+        <image wx:if="{{qrImage || redeemQR.qr_image}}" class="qr-image" src="{{qrImage || redeemQR.qr_image}}" mode="aspectFit"></image>
         <view wx:else class="qr-placeholder">{{qrLoading ? '正在生成' : '暂无核销码'}}</view>
       </view>
       <button class="secondary-button" loading="{{qrLoading}}" bindtap="refreshQRCode">刷新核销码</button>
@@ -70,6 +71,10 @@
   <view wx:else class="state-panel error-state">
     <view class="state-title">无法查看订单</view>
     <view class="state-copy">{{error}}</view>
+    <view class="state-actions">
+      <button class="secondary-button" bindtap="goBack">返回列表</button>
+      <button class="primary-button" bindtap="retry">重新加载</button>
+    </view>
   </view>
 
   <view wx:if="{{error && hasOrder}}" class="error">{{error}}</view>

@@ -48,6 +48,9 @@
       <text>时间</text>
       <text>{{result.redeemed_text}}</text>
     </view>
+    <view class="result-footer">
+      <button class="secondary-button next-scan-button" bindtap="scanCode">继续扫码下一位</button>
+    </view>
   </view>
 
   <view wx:if="{{error}}" class="error">{{error}}</view>

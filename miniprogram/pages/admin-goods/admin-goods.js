@@ -90,6 +90,8 @@ function presentApprovalRequests(items) {
       request_status_class: `approval-status ${item.request_status}`,
       created_text: schedule.format(item.created_at),
       reviewed_text: item.reviewed_at ? schedule.format(item.reviewed_at) : '',
+      submitter_text: item.submitter_name || `工作人员 #${item.submitted_by}`,
+      reviewer_text: item.reviewer_name || `审核人 #${item.reviewed_by}`,
       approval_effect_text: approvalEffectText
     })
   })
@@ -135,8 +137,11 @@ Page({
     groupForm: emptyGroupForm(),
     groupSubmitTitle: '新增团体',
     groupSaving: false,
+    allGoods: [],
     goods: [],
     hasGoods: false,
+    goodsKeyword: '',
+    onlyLowStock: false,
     allApprovalRequests: [],
     approvalRequests: [],
     hasApprovalRequests: false,
@@ -160,15 +165,35 @@ Page({
     error: ''
   },
 
+  onLoad(options) {
+    if (options && options.filter === 'low_stock') {
+      this.setData({ onlyLowStock: true })
+    }
+  },
+
   onShow() {
     this.loadAdmin()
   },
 
   loadAdmin() {
     this.setData({ loading: true, error: '' })
+    const previousAgency = this.data.adminAgencies[this.data.agencyIndex]
+    const previousAgencyId = previousAgency ? previousAgency.agency_id : 0
     auth.me()
       .then(user => {
         const adminAgencies = Array.isArray(user.admin_agencies) ? user.admin_agencies : []
+        const preservedIndex = previousAgencyId
+          ? adminAgencies.findIndex(item => item.agency_id === previousAgencyId)
+          : -1
+        if (preservedIndex >= 0) {
+          this.setData({
+            adminAgencies,
+            agencyIndex: preservedIndex,
+            hasAdminAgencies: true,
+            selectedAgencyLabel: adminAgencies[preservedIndex].agency_name
+          })
+          return this.loadAgencyData(adminAgencies[preservedIndex].agency_id)
+        }
         this.setAgencyState(adminAgencies, 0)
         if (adminAgencies.length > 0) {
           return this.loadAgencyData(adminAgencies[0].agency_id)
@@ -190,6 +215,7 @@ Page({
       selectedAgencyLabel: agency ? agency.agency_name : '',
       groups: [],
       productGroups: [],
+      allGoods: [],
       goods: [],
       allApprovalRequests: [],
       approvalRequests: [],
@@ -223,10 +249,16 @@ Page({
       adminGoods.listGoodsRequests(this.data.approvalFilter, 0, 20)
     ])
       .then(([groups, goods, approvalPage]) => {
-        this.setGroups(groups)
+        const preferredGroupId = this.data.form && this.data.form.id
+          ? this.data.form.group_id
+          : (this.data.productGroups[this.data.groupIndex] ? this.data.productGroups[this.data.groupIndex].id : 0)
+        this.setGroups(groups, preferredGroupId)
+        const allPresented = presentGoods(goods)
+        const filteredGoods = this.filterGoodsList(allPresented, this.data.goodsKeyword, this.data.onlyLowStock)
         const update = {
-          goods: presentGoods(goods),
-          hasGoods: goods.length > 0
+          allGoods: allPresented,
+          goods: filteredGoods,
+          hasGoods: filteredGoods.length > 0
         }
         if (approvalVersion === this._approvalVersion) {
           const presentedApprovals = presentApprovalRequests(approvalPage.items || [])
@@ -377,6 +409,30 @@ Page({
       })
   },
 
+  filterGoodsList(allGoods, keyword, onlyLowStock) {
+    const trimmed = String(keyword || '').trim().toLowerCase()
+    return (allGoods || []).filter(item => {
+      if (onlyLowStock && !(item.status === 'on_sale' && Number(item.stock || 0) <= 5)) {
+        return false
+      }
+      if (!trimmed) return true
+      return String(item.name || '').toLowerCase().indexOf(trimmed) >= 0 ||
+        String(item.group_name || '').toLowerCase().indexOf(trimmed) >= 0
+    })
+  },
+
+  handleGoodsKeyword(event) {
+    const goodsKeyword = event.detail.value || ''
+    const filtered = this.filterGoodsList(this.data.allGoods, goodsKeyword, this.data.onlyLowStock)
+    this.setData({ goodsKeyword, goods: filtered, hasGoods: filtered.length > 0 })
+  },
+
+  toggleLowStockFilter() {
+    const onlyLowStock = !this.data.onlyLowStock
+    const filtered = this.filterGoodsList(this.data.allGoods, this.data.goodsKeyword, onlyLowStock)
+    this.setData({ onlyLowStock, goods: filtered, hasGoods: filtered.length > 0 })
+  },
+
   editGroup(event) {
     const id = Number(event.currentTarget.dataset.id)
     const group = this.data.groups.find(item => item.id === id)
@@ -392,6 +448,9 @@ Page({
       },
       groupSubmitTitle: '保存团体'
     })
+    if (wx.pageScrollTo) {
+      wx.pageScrollTo({ selector: '.group-form-panel', duration: 240, fail: () => wx.pageScrollTo({ scrollTop: 0, duration: 240 }) })
+    }
   },
 
   toggleGroup(event) {
@@ -575,7 +634,7 @@ Page({
 
   editGoods(event) {
     const id = Number(event.currentTarget.dataset.id)
-    const item = this.data.goods.find(goods => goods.id === id)
+    const item = (this.data.allGoods.length ? this.data.allGoods : this.data.goods).find(goods => goods.id === id)
     if (!item) {
       return
     }
@@ -607,6 +666,9 @@ Page({
         expected_updated_at: item.updated_at
       }, scheduleForm)
     })
+    if (wx.pageScrollTo) {
+      wx.pageScrollTo({ selector: '.product-heading', duration: 240, fail: () => wx.pageScrollTo({ scrollTop: 0, duration: 240 }) })
+    }
   },
 
   deleteGoods(event) {

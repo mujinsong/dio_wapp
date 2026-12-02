@@ -101,9 +101,10 @@ type ExchangeResult struct {
 }
 
 type ExchangeOrderPage struct {
-	Items      []ExchangeOrderDTO `json:"items"`
-	NextCursor uint64             `json:"next_cursor"`
-	HasMore    bool               `json:"has_more"`
+	Items        []ExchangeOrderDTO `json:"items"`
+	NextCursor   uint64             `json:"next_cursor"`
+	HasMore      bool               `json:"has_more"`
+	PendingCount int64              `json:"pending_count"`
 }
 
 type RedeemQRCodeDTO struct {
@@ -205,6 +206,14 @@ func (s *ShopService) ListGoods(ctx context.Context, userID uint64, groupID uint
 	if err != nil {
 		return nil, err
 	}
+	now := time.Now()
+	var account model.AgencyPointAccount
+	if err := s.db.WithContext(ctx).
+		Select("balance").
+		Where("user_id = ? AND agency_id = ?", userID, agencyID).
+		First(&account).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
 	var rows []struct {
 		ID                     uint64     `gorm:"column:id"`
 		AgencyID               uint64     `gorm:"column:agency_id"`
@@ -220,8 +229,6 @@ func (s *ShopService) ListGoods(ctx context.Context, userID uint64, groupID uint
 		PurchaseLimitHours     int64      `gorm:"column:purchase_limit_hours"`
 		PurchaseLimitStartedAt *time.Time `gorm:"column:purchase_limit_started_at"`
 		SaleStartsAt           *time.Time `gorm:"column:sale_starts_at"`
-		UserExchangeCount      int64      `gorm:"column:user_exchange_count"`
-		PointsBalance          int64      `gorm:"column:points_balance"`
 		Status                 string     `gorm:"column:status"`
 		Sort                   int        `gorm:"column:sort"`
 		UpdatedAt              time.Time  `gorm:"column:updated_at"`
@@ -229,11 +236,11 @@ func (s *ShopService) ListGoods(ctx context.Context, userID uint64, groupID uint
 
 	query := s.db.WithContext(ctx).
 		Table("goods").
-		Select("goods.id, goods.agency_id, agencies.name AS agency_name, goods.group_id, idol_groups.name AS group_name, goods.name, goods.description, goods.image_url, goods.price_points, goods.stock, goods.purchase_limit_per_user, goods.purchase_limit_hours, goods.purchase_limit_started_at, goods.sale_starts_at, goods.status, goods.sort, goods.updated_at, COALESCE((SELECT balance FROM agency_point_accounts WHERE agency_point_accounts.user_id = ? AND agency_point_accounts.agency_id = goods.agency_id), 0) AS points_balance, (SELECT COUNT(*) FROM exchange_orders AS user_orders WHERE user_orders.user_id = ? AND user_orders.goods_id = goods.id AND user_orders.status IN (?, ?) AND (goods.purchase_limit_started_at IS NULL OR user_orders.created_at >= goods.purchase_limit_started_at)) AS user_exchange_count", userID, userID, model.ExchangeOrderStatusPending, model.ExchangeOrderStatusRedeemed).
+		Select("goods.id, goods.agency_id, agencies.name AS agency_name, goods.group_id, idol_groups.name AS group_name, goods.name, goods.description, goods.image_url, goods.price_points, goods.stock, goods.purchase_limit_per_user, goods.purchase_limit_hours, goods.purchase_limit_started_at, goods.sale_starts_at, goods.status, goods.sort, goods.updated_at").
 		Joins("JOIN agencies ON agencies.id = goods.agency_id").
 		Joins("JOIN idol_groups ON idol_groups.id = goods.group_id AND idol_groups.agency_id = goods.agency_id").
 		Where("goods.status = ?", model.GoodsStatusOnSale).
-		Where("goods.sale_starts_at IS NULL OR goods.sale_starts_at <= ?", time.Now()).
+		Where("goods.sale_starts_at IS NULL OR goods.sale_starts_at <= ?", now).
 		Where("goods.agency_id = ?", agencyID).
 		Where("agencies.status = ? AND idol_groups.status = ?", model.MemberStatusNormal, model.MemberStatusNormal)
 	if groupID > 0 {
@@ -247,9 +254,39 @@ func (s *ShopService) ListGoods(ctx context.Context, userID uint64, groupID uint
 		return nil, err
 	}
 
+	limitStartedByGoods := make(map[uint64]*time.Time)
+	limitedGoodsIDs := make([]uint64, 0)
+	for _, row := range rows {
+		if row.PurchaseLimitPerUser > 0 {
+			limitedGoodsIDs = append(limitedGoodsIDs, row.ID)
+			limitStartedByGoods[row.ID] = row.PurchaseLimitStartedAt
+		}
+	}
+	exchangeCounts := make(map[uint64]int64, len(limitedGoodsIDs))
+	if len(limitedGoodsIDs) > 0 {
+		var userOrders []struct {
+			GoodsID   uint64    `gorm:"column:goods_id"`
+			CreatedAt time.Time `gorm:"column:created_at"`
+		}
+		if err := s.db.WithContext(ctx).
+			Table("exchange_orders").
+			Select("goods_id, created_at").
+			Where("user_id = ? AND goods_id IN ? AND status IN ?", userID, limitedGoodsIDs, []string{model.ExchangeOrderStatusPending, model.ExchangeOrderStatusRedeemed}).
+			Scan(&userOrders).Error; err != nil {
+			return nil, err
+		}
+		for _, ord := range userOrders {
+			startedAt := limitStartedByGoods[ord.GoodsID]
+			if startedAt == nil || !ord.CreatedAt.Before(*startedAt) {
+				exchangeCounts[ord.GoodsID]++
+			}
+		}
+	}
+
 	result := make([]GoodsDTO, 0, len(rows))
 	for _, row := range rows {
-		limitActive, limitEndsAt := purchaseLimitWindow(row.PurchaseLimitPerUser, row.PurchaseLimitHours, row.PurchaseLimitStartedAt, time.Now())
+		limitActive, limitEndsAt := purchaseLimitWindow(row.PurchaseLimitPerUser, row.PurchaseLimitHours, row.PurchaseLimitStartedAt, now)
+		userCount := exchangeCounts[row.ID]
 		result = append(result, GoodsDTO{
 			ID:                     row.ID,
 			AgencyID:               row.AgencyID,
@@ -267,12 +304,12 @@ func (s *ShopService) ListGoods(ctx context.Context, userID uint64, groupID uint
 			SaleStartsAt:           row.SaleStartsAt,
 			PurchaseLimitEndsAt:    limitEndsAt,
 			PurchaseLimitActive:    limitActive,
-			UserExchangeCount:      row.UserExchangeCount,
-			LimitReached:           limitActive && row.UserExchangeCount >= row.PurchaseLimitPerUser,
+			UserExchangeCount:      userCount,
+			LimitReached:           limitActive && userCount >= row.PurchaseLimitPerUser,
 			Status:                 row.Status,
 			Sort:                   row.Sort,
 			SoldOut:                row.Stock <= 0,
-			PointsBalance:          row.PointsBalance,
+			PointsBalance:          account.Balance,
 			UpdatedAt:              row.UpdatedAt,
 		})
 	}
@@ -327,6 +364,18 @@ func (s *ShopService) ListOrders(ctx context.Context, userID uint64) ([]Exchange
 }
 
 func (s *ShopService) ListOrdersPage(ctx context.Context, userID uint64, cursor uint64, limit int) (ExchangeOrderPage, error) {
+	return s.ListOrdersPageByStatus(ctx, userID, "all", cursor, limit)
+}
+
+func (s *ShopService) ListOrdersPageByStatus(ctx context.Context, userID uint64, status string, cursor uint64, limit int) (ExchangeOrderPage, error) {
+	status = strings.TrimSpace(status)
+	if status == "" {
+		status = "all"
+	}
+	if status != "all" && status != model.ExchangeOrderStatusPending && status != model.ExchangeOrderStatusRedeemed &&
+		status != model.ExchangeOrderStatusCanceled && status != model.ExchangeOrderStatusExpired {
+		return ExchangeOrderPage{}, xerr.New(400, "invalid_order_status", "order status is invalid")
+	}
 	if _, err := s.expirePendingOrdersForUser(ctx, userID, time.Now(), 100); err != nil && ctx.Err() != nil {
 		return ExchangeOrderPage{}, ctx.Err()
 	}
@@ -343,13 +392,22 @@ func (s *ShopService) ListOrdersPage(ctx context.Context, userID uint64, cursor 
 		Joins("LEFT JOIN agencies ON agencies.id = exchange_orders.agency_id").
 		Joins("LEFT JOIN idol_groups ON idol_groups.id = exchange_orders.group_id AND idol_groups.agency_id = exchange_orders.agency_id").
 		Where("exchange_orders.user_id = ?", userID)
+	if status != "all" {
+		query = query.Where("exchange_orders.status = ?", status)
+	}
 	if cursor > 0 {
 		query = query.Where("exchange_orders.id < ?", cursor)
 	}
 	if err := query.Order("exchange_orders.id DESC").Limit(limit + 1).Scan(&orders).Error; err != nil {
 		return ExchangeOrderPage{}, err
 	}
-	page := ExchangeOrderPage{Items: orders}
+	var pendingCount int64
+	if err := s.db.WithContext(ctx).Model(&model.ExchangeOrder{}).
+		Where("user_id = ? AND status = ?", userID, model.ExchangeOrderStatusPending).
+		Count(&pendingCount).Error; err != nil {
+		return ExchangeOrderPage{}, err
+	}
+	page := ExchangeOrderPage{Items: orders, PendingCount: pendingCount}
 	if len(orders) > limit {
 		page.HasMore = true
 		page.Items = orders[:limit]
@@ -367,8 +425,8 @@ func (s *ShopService) GetOrder(ctx context.Context, userID uint64, orderID uint6
 		return ExchangeOrderDTO{}, err
 	}
 	if order.Status == model.ExchangeOrderStatusPending && order.ExpiresAt != nil && !order.ExpiresAt.After(time.Now()) {
-		if _, err := s.expirePendingOrder(ctx, orderID, time.Now()); err != nil {
-			return ExchangeOrderDTO{}, err
+		if _, err := s.expirePendingOrder(ctx, orderID, time.Now()); err != nil && ctx.Err() != nil {
+			return ExchangeOrderDTO{}, ctx.Err()
 		}
 		return s.loadOrderDTO(ctx, s.db, userID, orderID)
 	}
@@ -606,6 +664,13 @@ func (s *ShopService) RedeemOrderByStaff(ctx context.Context, staffID uint64, re
 			}
 			return err
 		}
+		ok, err := s.hasStaffGroupTx(tx, staffID, order.AgencyID, order.GroupID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return xerr.New(403, "staff_group_forbidden", "staff has no permission for this order group")
+		}
 		if order.Status == model.ExchangeOrderStatusRedeemed {
 			return xerr.New(400, "order_already_redeemed", "exchange order was already redeemed")
 		}
@@ -614,14 +679,6 @@ func (s *ShopService) RedeemOrderByStaff(ctx context.Context, staffID uint64, re
 		}
 		if orderPastRedeemDeadline(order, time.Now()) {
 			return xerr.New(410, "order_expired", "exchange order has expired")
-		}
-
-		ok, err := s.hasStaffGroupTx(tx, staffID, order.AgencyID, order.GroupID)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return xerr.New(403, "staff_group_forbidden", "staff has no permission for this order group")
 		}
 
 		redeemedAt := time.Now()
@@ -876,14 +933,15 @@ func (s *ShopService) loadOrderDTO(ctx context.Context, db *gorm.DB, userID uint
 }
 
 func (s *ShopService) hasStaffGroupTx(tx *gorm.DB, staffID uint64, agencyID uint64, groupID uint64) (bool, error) {
-	var count int64
-	err := tx.Model(&model.StaffMember{}).
-		Joins("JOIN idol_groups ON idol_groups.id = staff_members.group_id AND idol_groups.agency_id = staff_members.agency_id").
-		Joins("JOIN agencies ON agencies.id = staff_members.agency_id").
-		Where("staff_members.user_id = ? AND staff_members.agency_id = ? AND staff_members.group_id = ?", staffID, agencyID, groupID).
-		Where("staff_members.status = ? AND idol_groups.status = ? AND agencies.status = ?", model.MemberStatusNormal, model.MemberStatusNormal, model.MemberStatusNormal).
-		Count(&count).Error
-	return count > 0, err
+	_, err := lockActiveStaffMember(tx, staffID, agencyID, groupID)
+	if err == nil {
+		return true, nil
+	}
+	var appErr *xerr.Error
+	if errors.As(err, &appErr) && appErr.Status == 403 {
+		return false, nil
+	}
+	return false, err
 }
 
 func EnsureLocalDemoGoods(ctx context.Context, db *gorm.DB, agencyName string) error {
