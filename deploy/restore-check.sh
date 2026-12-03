@@ -78,7 +78,14 @@ if [ "$schema_version" -lt 8 ]; then
   exit 1
 fi
 
-compose exec -T -e RESTORE_DATABASE="$restore_database" mysql sh -c \
-  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqlcheck -uroot --check --silent "$RESTORE_DATABASE"'
+check_sql=$(compose exec -T -e RESTORE_DATABASE="$restore_database" mysql sh -c \
+  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --batch --skip-column-names "$RESTORE_DATABASE" -e "SELECT CONCAT('\''CHECK TABLE '\'', CHAR(96), REPLACE(table_name, CHAR(96), CONCAT(CHAR(96), CHAR(96))), CHAR(96), '\'';'\'') FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = '\''BASE TABLE'\''"')
+if [ -z "$check_sql" ]; then
+  echo "restore check failed: no tables found to verify" >&2
+  exit 1
+fi
+printf '%s\n' "$check_sql" | compose exec -T -e RESTORE_DATABASE="$restore_database" mysql sh -c \
+  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --batch --skip-column-names "$RESTORE_DATABASE"' | \
+  awk -F '\t' '$3 == "error" || ($3 == "status" && $4 != "OK") { print "table check failed: " $0 > "/dev/stderr"; bad = 1 } END { exit bad + 0 }'
 
 echo "restore check passed: $backup_name (schema version $schema_version)"
