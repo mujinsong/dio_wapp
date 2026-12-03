@@ -138,6 +138,9 @@
 }
 
 .mode-option {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   height: 68rpx;
   margin: 0;
   border-radius: 6rpx;
@@ -187,6 +190,8 @@
 }
 
 .submit-button {
+  width: 100%;
+  box-sizing: border-box;
   height: 84rpx;
   margin-top: 24rpx;
   border-radius: 8rpx;

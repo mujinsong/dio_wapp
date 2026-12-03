@@ -83,7 +83,7 @@
       <view>{{reconciliation.done ? '本轮完成' : ('尚未完成' + (reconciliation.currentPhase ? ' · 下一步：' + reconciliation.currentPhase : ''))}} · 已核对 {{reconciliation.checked}} 项</view>
       <view>异常及待核对 {{reconciliation.issueCount}} 项 · 最近批次 {{reconciliation.checkedAt || '-'}}</view>
       <view wx:if="{{reconciliation.issueCount > 200}}">当前仅显示前 200 项</view>
-      <view wx:for="{{reconciliation.issues}}" wx:key="index" class="reconciliation-issue" data-kind="{{item.kind}}" data-id="{{item.id}}" bindtap="openIssue">
+      <view wx:for="{{reconciliation.issues}}" wx:key="issue_key" class="reconciliation-issue" data-kind="{{item.kind}}" data-id="{{item.id}}" bindtap="openIssue">
         <view>{{item.severityText}} · {{item.label}} #{{item.id}} ›</view>
         <view class="movement-meta">{{item.message}}</view>
       </view>

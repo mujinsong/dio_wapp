@@ -59,19 +59,31 @@ function presentGoods(items) {
 function presentRequests(items, isTeamLeader, currentUserId) {
   const actionText = { create: '新增', update: '修改', delete: '删除' }
   const statusText = { pending: '待审批', approved: '已批准', rejected: '已驳回' }
-  return items.map(item => Object.assign({}, item, {
-    action_text: actionText[item.action] || item.action,
-    request_status_text: statusText[item.request_status] || item.request_status,
-    request_status_class: `request-status ${item.request_status}`,
-    name_text: item.name || `商品 #${item.goods_id}`,
-    review_text: item.review_remark || (item.request_status === 'pending' ? (isTeamLeader ? '等待团队负责人或管理员处理' : '等待负责人或管理员处理') : '未填写审批说明'),
-    submitter_text: item.submitter_name ? `提交人 ${item.submitter_name}` : `提交人 #${item.submitted_by}`,
-    reviewer_text: item.reviewed_by ? (item.reviewer_name ? `审核人 ${item.reviewer_name}` : `审核人 #${item.reviewed_by}`) : '',
-    can_review: isTeamLeader && item.request_status === 'pending' && item.submitted_by !== currentUserId,
-    schedule_text: item.action === 'delete'
-      ? '批准后删除'
-      : (item.sale_starts_at ? `定时 ${schedule.format(item.sale_starts_at)}` : '立即生效')
-  }))
+  return items.map(item => {
+    const isDelete = item.action === 'delete'
+    const targetStatusText = item.target_status === 'off_sale' ? '下架' : '上架'
+    const limitDetail = item.purchase_limit_per_user > 0 && item.purchase_limit_hours > 0
+      ? `限购 ${item.purchase_limit_per_user} 件 / ${item.purchase_limit_hours} 小时`
+      : '不限购'
+    const detailSummary = isDelete
+      ? '申请删除该商品，批准后将从商店移除'
+      : `${item.price_points || 0} 积分 · 库存 ${item.stock || 0} · ${targetStatusText} · ${limitDetail}`
+    return Object.assign({}, item, {
+      action_text: actionText[item.action] || item.action,
+      request_status_text: statusText[item.request_status] || item.request_status,
+      request_status_class: `request-status ${item.request_status}`,
+      name_text: item.name || `商品 #${item.goods_id}`,
+      detail_summary: detailSummary,
+      description_text: !isDelete && item.description ? item.description : '',
+      review_text: item.review_remark || (item.request_status === 'pending' ? (isTeamLeader ? '等待团队负责人或管理员处理' : '等待负责人或管理员处理') : '未填写审批说明'),
+      submitter_text: item.submitter_name ? `提交人 ${item.submitter_name}` : `提交人 #${item.submitted_by}`,
+      reviewer_text: item.reviewed_by ? (item.reviewer_name ? `审核人 ${item.reviewer_name}` : `审核人 #${item.reviewed_by}`) : '',
+      can_review: isTeamLeader && item.request_status === 'pending' && item.submitted_by !== currentUserId,
+      schedule_text: isDelete
+        ? '批准后删除'
+        : (item.sale_starts_at ? `定时 ${schedule.format(item.sale_starts_at)}` : '立即生效')
+    })
+  })
 }
 
 function groupMode(group) {
@@ -129,16 +141,30 @@ Page({
     this.loadIdentity()
   },
 
+  onPullDownRefresh() {
+    this.loadIdentity().finally(() => {
+      if (typeof wx.stopPullDownRefresh === 'function') wx.stopPullDownRefresh()
+    })
+  },
+
   onReachBottom() {
     this.loadMoreRequests()
   },
 
+  onUnload() {
+    this._unloaded = true
+    this._identityVersion = (this._identityVersion || 0) + 1
+    this.groupLoadVersion = (this.groupLoadVersion || 0) + 1
+  },
+
   loadIdentity() {
+    const identityVersion = this._identityVersion = (this._identityVersion || 0) + 1
     this.setData({ loading: true, error: '' })
     const previousGroup = this.data.staffGroups[this.data.groupIndex]
     const previousGroupId = previousGroup ? previousGroup.group_id : 0
-    auth.me()
+    return auth.me()
       .then(user => {
+        if (this._unloaded || identityVersion !== this._identityVersion) return null
         const staffGroups = Array.isArray(user.staff_groups)
           ? user.staff_groups.map(group => Object.assign({ member_role: 'staff' }, group))
           : []
@@ -156,8 +182,15 @@ Page({
         }, groupMode(selected)))
         return selected ? this.loadGroupData(selected.group_id, selected.member_role === 'team_leader', user.id || 0) : null
       })
-      .catch(err => this.showError(err, '获取工作人员权限失败'))
-      .finally(() => this.setData({ loading: false }))
+      .catch(err => {
+        if (this._unloaded || identityVersion !== this._identityVersion || err.code === 'session_changed') return
+        this.showError(err, '获取工作人员权限失败')
+      })
+      .finally(() => {
+        if (!this._unloaded && identityVersion === this._identityVersion) {
+          this.setData({ loading: false })
+        }
+      })
   },
 
   loadGroupData(groupId, isTeamLeader, currentUserId, filter = this.data.requestFilter || 'pending') {
@@ -359,13 +392,24 @@ Page({
     staffGoods.submit(Object.assign({}, payload, { request_id: operation.id }))
       .then(request => {
         operationRequest.clear('staff_goods', operation.id, true)
+        if (this._unloaded) return null
         wx.showToast({ title: request.request_status === 'approved' ? '已直接生效' : '已提交审批', icon: 'success' })
         this.setData({ pendingGoodsRequest: null })
         this.resetForm()
         return this.loadGroupData(group.group_id, this.data.isTeamLeader, this.data.currentUserId)
       })
-      .catch(err => this.showError(err, '提交申请失败'))
-      .finally(() => this.setData({ saving: false }))
+      .catch(err => {
+        if (operationRequest.shouldDiscardOperationError && operationRequest.shouldDiscardOperationError(err)) {
+          operationRequest.clear('staff_goods', operation.id, true)
+          if (!this._unloaded) this.setData({ pendingGoodsRequest: null })
+        }
+        if (!this._unloaded && err.code !== 'session_changed') {
+          this.showError(err, '提交申请失败')
+        }
+      })
+      .finally(() => {
+        if (!this._unloaded) this.setData({ saving: false })
+      })
   },
 
   editGoods(event) {
@@ -426,12 +470,23 @@ Page({
         staffGoods.submit(Object.assign({}, payload, { request_id: operation.id }))
           .then(request => {
             operationRequest.clear('staff_goods', operation.id, true)
+            if (this._unloaded) return null
             wx.showToast({ title: request.request_status === 'approved' ? '已删除' : '已提交审批', icon: 'success' })
             this.setData({ pendingGoodsRequest: null })
             return this.loadGroupData(group.group_id, this.data.isTeamLeader, this.data.currentUserId)
           })
-          .catch(err => this.showError(err, '删除申请提交失败'))
-          .finally(() => this.setData({ saving: false }))
+          .catch(err => {
+            if (operationRequest.shouldDiscardOperationError && operationRequest.shouldDiscardOperationError(err)) {
+              operationRequest.clear('staff_goods', operation.id, true)
+              if (!this._unloaded) this.setData({ pendingGoodsRequest: null })
+            }
+            if (!this._unloaded && err.code !== 'session_changed') {
+              this.showError(err, '删除申请提交失败')
+            }
+          })
+          .finally(() => {
+            if (!this._unloaded) this.setData({ saving: false })
+          })
       }
     })
   },
@@ -490,6 +545,9 @@ Page({
   },
 
   reviewRequest(id, approve, remark) {
+    if (this.data.saving || this._unloaded) {
+      return
+    }
     const group = this.data.staffGroups[this.data.groupIndex]
     if (!group) {
       return
@@ -498,11 +556,18 @@ Page({
     const action = approve ? staffGoods.approve(id, remark) : staffGoods.reject(id, remark)
     action
       .then(() => {
+        if (this._unloaded) return null
         wx.showToast({ title: approve ? '已批准' : '已驳回', icon: 'success' })
         return this.loadGroupData(group.group_id, true, this.data.currentUserId)
       })
-      .catch(err => this.showError(err, approve ? '批准失败' : '驳回失败'))
-      .finally(() => this.setData({ saving: false }))
+      .catch(err => {
+        if (!this._unloaded && err.code !== 'session_changed') {
+          this.showError(err, approve ? '批准失败' : '驳回失败')
+        }
+      })
+      .finally(() => {
+        if (!this._unloaded) this.setData({ saving: false })
+      })
   },
 
   showError(err, fallback) {

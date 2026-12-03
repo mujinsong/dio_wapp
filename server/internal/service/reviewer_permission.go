@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"slices"
 
 	"dio_wapp/server/internal/model"
 	"dio_wapp/server/internal/xerr"
@@ -109,17 +110,58 @@ func lockAdminAndTargetUserTx(tx *gorm.DB, operatorID uint64, agencyID uint64, t
 	return target, nil
 }
 
-func activeReviewerRoleTx(tx *gorm.DB, userID uint64, agencyID uint64, groupID uint64) (bool, bool, error) {
-	var user model.User
-	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "status").First(&user, userID).Error; err != nil {
-		return false, false, err
+// lockUsersOrderedTx acquires row locks on all involved user rows in strictly ascending ID order
+// before any agency/group/member locks, preventing cross-user and S->X InnoDB deadlocks.
+func lockUsersOrderedTx(tx *gorm.DB, shareUserIDs []uint64, updateUserID uint64) (map[uint64]model.User, error) {
+	seen := make(map[uint64]struct{}, len(shareUserIDs)+1)
+	ids := make([]uint64, 0, len(shareUserIDs)+1)
+	for _, id := range shareUserIDs {
+		if id == 0 {
+			continue
+		}
+		if _, ok := seen[id]; !ok {
+			seen[id] = struct{}{}
+			ids = append(ids, id)
+		}
 	}
-	if user.Status != model.UserStatusNormal {
+	if updateUserID != 0 {
+		if _, ok := seen[updateUserID]; !ok {
+			seen[updateUserID] = struct{}{}
+			ids = append(ids, updateUserID)
+		}
+	}
+	slices.Sort(ids)
+
+	locked := make(map[uint64]model.User, len(ids))
+	for _, id := range ids {
+		var user model.User
+		var err error
+		if id == updateUserID {
+			err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, id).Error
+		} else {
+			err = tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "status").First(&user, id).Error
+		}
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		locked[id] = user
+	}
+	return locked, nil
+}
+
+func activeReviewerRoleAfterUserLockTx(tx *gorm.DB, reviewer model.User, hasReviewer bool, agencyID uint64, groupID uint64) (bool, bool, error) {
+	if !hasReviewer || reviewer.Status != model.UserStatusNormal {
 		return false, false, nil
 	}
 
 	var agency model.Agency
 	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "status").First(&agency, agencyID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, false, nil
+		}
 		return false, false, err
 	}
 	if agency.Status != model.MemberStatusNormal {
@@ -127,6 +169,9 @@ func activeReviewerRoleTx(tx *gorm.DB, userID uint64, agencyID uint64, groupID u
 	}
 	var group model.IdolGroup
 	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "agency_id", "status").First(&group, groupID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, false, nil
+		}
 		return false, false, err
 	}
 	if group.AgencyID != agencyID || group.Status != model.MemberStatusNormal {
@@ -135,7 +180,7 @@ func activeReviewerRoleTx(tx *gorm.DB, userID uint64, agencyID uint64, groupID u
 
 	var admin model.AdminMember
 	err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
-		Where("user_id = ? AND agency_id = ?", userID, agencyID).First(&admin).Error
+		Where("user_id = ? AND agency_id = ?", reviewer.ID, agencyID).First(&admin).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, false, err
 	}
@@ -143,10 +188,18 @@ func activeReviewerRoleTx(tx *gorm.DB, userID uint64, agencyID uint64, groupID u
 
 	var member model.StaffMember
 	err = tx.Clauses(clause.Locking{Strength: "SHARE"}).
-		Where("user_id = ? AND agency_id = ? AND group_id = ?", userID, agencyID, groupID).First(&member).Error
+		Where("user_id = ? AND agency_id = ? AND group_id = ?", reviewer.ID, agencyID, groupID).First(&member).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, false, err
 	}
 	isLeader := err == nil && member.Status == model.MemberStatusNormal && member.Role == model.StaffRoleTeamLeader
 	return isAdmin, isLeader, nil
+}
+
+func activeReviewerRoleTx(tx *gorm.DB, userID uint64, agencyID uint64, groupID uint64) (bool, bool, error) {
+	var user model.User
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "status").First(&user, userID).Error; err != nil {
+		return false, false, err
+	}
+	return activeReviewerRoleAfterUserLockTx(tx, user, true, agencyID, groupID)
 }

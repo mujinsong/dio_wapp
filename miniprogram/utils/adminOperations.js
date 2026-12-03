@@ -10,7 +10,7 @@ function queryString(params) {
 }
 
 function list(type, params) {
-  return request.get(`/admin/operations/${type}?${queryString(params)}`).then(result => result.page)
+  return request.get(`/admin/operations/${type}?${queryString(params)}`).then(result => (result && result.page) || {})
 }
 
 function downloadError(statusCode) {
@@ -55,7 +55,12 @@ module.exports = {
             reject(session.changedError())
             return
           }
-          reject(new Error((err && err.errMsg) || '导出下载失败'))
+          const detail = err && err.errMsg ? err.errMsg : ''
+          if (detail.indexOf('timeout') >= 0) {
+            reject(new Error('导出超时，请缩小日期范围后重试'))
+            return
+          }
+          reject(new Error('导出下载失败，请检查网络后重试'))
         }
       })
     })

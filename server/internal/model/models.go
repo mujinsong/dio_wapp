@@ -155,8 +155,8 @@ type PointLedger struct {
 // PointGrantRequest is the auditable source record for every staff point grant.
 // Ticket-mode records also serve as the structured offline sale record.
 type PointGrantRequest struct {
-	ID              uint64     `gorm:"primaryKey;index:idx_point_grant_review,priority:4;index:idx_point_grant_admin_list,priority:4" json:"id"`
-	AgencyID        uint64     `gorm:"not null;index;index:idx_point_grant_review,priority:1;index:idx_point_grant_admin_list,priority:1" json:"agency_id"`
+	ID              uint64     `gorm:"primaryKey;index:idx_point_grant_review,priority:4;index:idx_point_grant_admin_list,priority:4;index:idx_point_grant_agency_created,priority:3" json:"id"`
+	AgencyID        uint64     `gorm:"not null;index;index:idx_point_grant_review,priority:1;index:idx_point_grant_admin_list,priority:1;index:idx_point_grant_agency_created,priority:1" json:"agency_id"`
 	GroupID         uint64     `gorm:"not null;index;index:idx_point_grant_review,priority:2" json:"group_id"`
 	UserID          uint64     `gorm:"not null;index" json:"user_id"`
 	SubmittedBy     uint64     `gorm:"not null;index;index:idx_point_grant_submitter_day,priority:1;uniqueIndex:idx_point_grant_client,priority:1" json:"submitted_by"`
@@ -174,7 +174,7 @@ type PointGrantRequest struct {
 	ReviewRemark    string     `gorm:"size:512" json:"review_remark"`
 	ReviewedAt      *time.Time `json:"reviewed_at"`
 	ClientRequestID string     `gorm:"size:64;not null;uniqueIndex:idx_point_grant_client,priority:2" json:"client_request_id"`
-	CreatedAt       time.Time  `gorm:"index;index:idx_point_grant_submitter_day,priority:2;index:idx_point_grant_admin_list,priority:3" json:"created_at"`
+	CreatedAt       time.Time  `gorm:"index;index:idx_point_grant_submitter_day,priority:2;index:idx_point_grant_admin_list,priority:3;index:idx_point_grant_agency_created,priority:2" json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 }
 
@@ -188,15 +188,15 @@ type StaffPointDailyUsage struct {
 }
 
 type PointCorrectionRequest struct {
-	ID                     uint64     `gorm:"primaryKey;index:idx_point_correction_group_review,priority:3;index:idx_point_correction_submitter_list,priority:3" json:"id"`
+	ID                     uint64     `gorm:"primaryKey;index:idx_point_correction_group_review,priority:3;index:idx_point_correction_submitter_list,priority:3;index:idx_point_correction_grant_status,priority:3" json:"id"`
 	AgencyID               uint64     `gorm:"not null;index;index:idx_point_correction_review,priority:1" json:"agency_id"`
 	GroupID                uint64     `gorm:"not null;index;index:idx_point_correction_review,priority:2;index:idx_point_correction_group_review,priority:1" json:"group_id"`
 	UserID                 uint64     `gorm:"not null;index" json:"user_id"`
-	OriginalGrantRequestID uint64     `gorm:"not null;index" json:"original_grant_request_id"`
+	OriginalGrantRequestID uint64     `gorm:"not null;index;index:idx_point_correction_grant_status,priority:1" json:"original_grant_request_id"`
 	OriginalLedgerID       uint64     `gorm:"not null;index" json:"original_ledger_id"`
 	Points                 int64      `gorm:"not null;check:chk_point_correction_points,points > 0 AND points <= 100000" json:"points"`
 	Reason                 string     `gorm:"size:512;not null" json:"reason"`
-	RequestStatus          string     `gorm:"size:16;not null;index;index:idx_point_correction_review,priority:3;index:idx_point_correction_group_review,priority:2;index:idx_point_correction_submitter_list,priority:2" json:"request_status"`
+	RequestStatus          string     `gorm:"size:16;not null;index;index:idx_point_correction_review,priority:3;index:idx_point_correction_group_review,priority:2;index:idx_point_correction_submitter_list,priority:2;index:idx_point_correction_grant_status,priority:2" json:"request_status"`
 	SubmittedBy            uint64     `gorm:"not null;index;index:idx_point_correction_submitter_list,priority:1;uniqueIndex:idx_point_correction_client,priority:1" json:"submitted_by"`
 	ClientRequestID        string     `gorm:"size:64;not null;uniqueIndex:idx_point_correction_client,priority:2" json:"client_request_id"`
 	RequestHash            string     `gorm:"size:64;not null" json:"-"`
@@ -274,9 +274,9 @@ type GoodsChangeRequest struct {
 }
 
 type ExchangeOrder struct {
-	ID              uint64     `gorm:"primaryKey;index:idx_exchange_user_cursor,priority:2;index:idx_exchange_admin_list,priority:4;index:idx_exchange_expiry_scan,priority:3;index:idx_exchange_user_expiry,priority:4" json:"id"`
+	ID              uint64     `gorm:"primaryKey;index:idx_exchange_user_cursor,priority:2;index:idx_exchange_admin_list,priority:4;index:idx_exchange_expiry_scan,priority:3;index:idx_exchange_user_expiry,priority:4;index:idx_exchange_agency_created,priority:3" json:"id"`
 	OrderNo         string     `gorm:"size:64;uniqueIndex;not null" json:"order_no"`
-	AgencyID        uint64     `gorm:"not null;index;index:idx_exchange_admin_list,priority:1" json:"agency_id"`
+	AgencyID        uint64     `gorm:"not null;index;index:idx_exchange_admin_list,priority:1;index:idx_exchange_agency_created,priority:1" json:"agency_id"`
 	GroupID         uint64     `gorm:"not null;index" json:"group_id"`
 	UserID          uint64     `gorm:"not null;index;index:idx_exchange_user_cursor,priority:1;index:idx_exchange_user_goods_status,priority:1;index:idx_exchange_user_expiry,priority:1" json:"user_id"`
 	GoodsID         uint64     `gorm:"not null;index;index:idx_exchange_user_goods_status,priority:2" json:"goods_id"`
@@ -290,7 +290,7 @@ type ExchangeOrder struct {
 	ExpiresAt       *time.Time `gorm:"index;index:idx_exchange_expiry_scan,priority:2;index:idx_exchange_user_expiry,priority:3" json:"expires_at"`
 	ExpiredAt       *time.Time `json:"expired_at"`
 	RefundLedgerID  *uint64    `gorm:"uniqueIndex" json:"refund_ledger_id,omitempty"`
-	CreatedAt       time.Time  `gorm:"index:idx_exchange_user_goods_status,priority:4;index:idx_exchange_admin_list,priority:3" json:"created_at"`
+	CreatedAt       time.Time  `gorm:"index:idx_exchange_user_goods_status,priority:4;index:idx_exchange_admin_list,priority:3;index:idx_exchange_agency_created,priority:2" json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 }
 

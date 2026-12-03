@@ -390,3 +390,57 @@ func TestMySQLAdminAdjustConcurrentSelfAndCrossAdjust(t *testing.T) {
 		}
 	}
 }
+
+func TestMySQLCrossStaffGrantAndAdminDeadlockSafety(t *testing.T) {
+	db := mysqlTestDB(t)
+	_, goods := auditFixture(t, db)
+	staffA := model.User{OpenID: "xstaff-a", Status: model.UserStatusNormal, PointsBalance: 100}
+	staffB := model.User{OpenID: "xstaff-b", Status: model.UserStatusNormal, PointsBalance: 100}
+	admin := model.User{OpenID: "xstaff-admin", Status: model.UserStatusNormal, PointsBalance: 100}
+	mustCreate(t, db, &staffA)
+	mustCreate(t, db, &staffB)
+	mustCreate(t, db, &admin)
+	mustCreate(t, db, &model.AdminMember{AgencyID: goods.AgencyID, UserID: admin.ID, Status: model.MemberStatusNormal})
+	for _, u := range []model.User{staffA, staffB, admin} {
+		mustCreate(t, db, &model.AgencyPointAccount{AgencyID: goods.AgencyID, UserID: u.ID, Balance: 100})
+	}
+	mustCreate(t, db, &model.StaffMember{AgencyID: goods.AgencyID, GroupID: goods.GroupID, UserID: staffA.ID, Role: model.StaffRoleTeamLeader, Status: model.MemberStatusNormal})
+	mustCreate(t, db, &model.StaffMember{AgencyID: goods.AgencyID, GroupID: goods.GroupID, UserID: staffB.ID, Role: model.StaffRoleTeamLeader, Status: model.MemberStatusNormal})
+
+	qrForB, _ := randomToken()
+	qrForA, _ := randomToken()
+	mustCreate(t, db, &model.IdentityQRToken{TokenHash: tokenHash(qrForB), UserID: staffB.ID, ExpiresAt: time.Now().Add(time.Minute)})
+	mustCreate(t, db, &model.IdentityQRToken{TokenHash: tokenHash(qrForA), UserID: staffA.ID, ExpiresAt: time.Now().Add(time.Minute)})
+
+	points := NewPointsService(db, &AuthService{db: db})
+	errs := concurrently(4, func(i int) error {
+		switch i {
+		case 0:
+			_, err := points.AddByStaff(context.Background(), staffA.ID, goods.AgencyID, goods.GroupID, qrForB, 25, "互相加分AB", "cross-staff-ab")
+			return err
+		case 1:
+			_, err := points.AddByStaff(context.Background(), staffB.ID, goods.AgencyID, goods.GroupID, qrForA, 25, "互相加分BA", "cross-staff-ba")
+			return err
+		case 2:
+			_, err := points.AdjustByAdmin(context.Background(), admin.ID, goods.AgencyID, staffA.ID, 10, "管理员调A", "cross-admin-a")
+			return err
+		default:
+			_, err := points.AdjustByAdmin(context.Background(), admin.ID, goods.AgencyID, staffB.ID, 10, "管理员调B", "cross-admin-b")
+			return err
+		}
+	})
+	for _, err := range errs {
+		if err != nil {
+			t.Fatalf("unexpected concurrent cross-staff/admin error: %v", err)
+		}
+	}
+	for _, id := range []uint64{staffA.ID, staffB.ID} {
+		var u model.User
+		if err := db.First(&u, id).Error; err != nil {
+			t.Fatal(err)
+		}
+		if u.PointsBalance != 135 {
+			t.Fatalf("expected user %d balance 135, got %d", id, u.PointsBalance)
+		}
+	}
+}

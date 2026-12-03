@@ -175,12 +175,27 @@ Page({
     this.loadAdmin()
   },
 
+  onPullDownRefresh() {
+    this.loadAdmin().finally(() => {
+      if (typeof wx.stopPullDownRefresh === 'function') wx.stopPullDownRefresh()
+    })
+  },
+
+  onUnload() {
+    this._unloaded = true
+    this._adminVersion = (this._adminVersion || 0) + 1
+    this._agencyLoadVersion = (this._agencyLoadVersion || 0) + 1
+    this._approvalVersion = (this._approvalVersion || 0) + 1
+  },
+
   loadAdmin() {
+    const adminVersion = this._adminVersion = (this._adminVersion || 0) + 1
     this.setData({ loading: true, error: '' })
     const previousAgency = this.data.adminAgencies[this.data.agencyIndex]
     const previousAgencyId = previousAgency ? previousAgency.agency_id : 0
-    auth.me()
+    return auth.me()
       .then(user => {
+        if (this._unloaded || adminVersion !== this._adminVersion) return null
         const adminAgencies = Array.isArray(user.admin_agencies) ? user.admin_agencies : []
         const preservedIndex = previousAgencyId
           ? adminAgencies.findIndex(item => item.agency_id === previousAgencyId)
@@ -200,10 +215,23 @@ Page({
         }
         return null
       })
-      .catch(err => this.showError(err, '获取管理员信息失败'))
-      .finally(() => {
-        this.setData({ loading: false })
+      .catch(err => {
+        if (this._unloaded || adminVersion !== this._adminVersion || (err && err.code === 'session_changed')) return
+        this.showError(err, '获取管理员信息失败')
       })
+      .finally(() => {
+        if (!this._unloaded && adminVersion === this._adminVersion) {
+          this.setData({ loading: false })
+        }
+      })
+  },
+
+  handleAgencyChange(event) {
+    const index = Number(event.detail.value || 0)
+    const agency = this.data.adminAgencies[index]
+    if (!agency || index === this.data.agencyIndex) return
+    this.setAgencyState(this.data.adminAgencies, index)
+    this.loadAgencyData(agency.agency_id)
   },
 
   setAgencyState(adminAgencies, agencyIndex) {
@@ -241,6 +269,7 @@ Page({
   },
 
   loadAgencyData(agencyId) {
+    const loadVersion = this._agencyLoadVersion = (this._agencyLoadVersion || 0) + 1
     const approvalVersion = this._approvalVersion = (this._approvalVersion || 0) + 1
     this.setData({ loading: true, error: '' })
     return Promise.all([
@@ -249,6 +278,7 @@ Page({
       adminGoods.listGoodsRequests(this.data.approvalFilter, 0, 20)
     ])
       .then(([groups, goods, approvalPage]) => {
+        if (this._unloaded || loadVersion !== this._agencyLoadVersion) return
         const preferredGroupId = this.data.form && this.data.form.id
           ? this.data.form.group_id
           : (this.data.productGroups[this.data.groupIndex] ? this.data.productGroups[this.data.groupIndex].id : 0)
@@ -270,9 +300,14 @@ Page({
         }
         this.setData(update)
       })
-      .catch(err => this.showError(err, '管理数据加载失败'))
+      .catch(err => {
+        if (this._unloaded || loadVersion !== this._agencyLoadVersion || (err && err.code === 'session_changed')) return
+        this.showError(err, '管理数据加载失败')
+      })
       .finally(() => {
-        this.setData({ loading: false })
+        if (!this._unloaded && loadVersion === this._agencyLoadVersion) {
+          this.setData({ loading: false })
+        }
       })
   },
 
@@ -621,14 +656,25 @@ Page({
         if (operation) {
           operationRequest.clear('admin_goods', operation.id, true)
         }
+        if (this._unloaded) return null
         wx.showToast({ title: form.id ? '已保存' : '已新增', icon: 'success' })
         this.setData({ pendingAdminGoodsRequest: null })
         this.resetForm()
         return this.loadAgencyData(agency.agency_id)
       })
-      .catch(err => this.showError(err, '保存失败'))
+      .catch(err => {
+        if (operation && operationRequest.shouldDiscardOperationError && operationRequest.shouldDiscardOperationError(err)) {
+          operationRequest.clear('admin_goods', operation.id, true)
+          if (!this._unloaded) this.setData({ pendingAdminGoodsRequest: null })
+        }
+        if (!this._unloaded && (!err || err.code !== 'session_changed')) {
+          this.showError(err, '保存失败')
+        }
+      })
       .finally(() => {
-        this.setData({ saving: false })
+        if (!this._unloaded) {
+          this.setData({ saving: false })
+        }
       })
   },
 
@@ -758,17 +804,29 @@ Page({
   },
 
   reviewGoodsRequest(id, approve, remark, agencyId) {
+    if (this.data.reviewingRequestId || this._unloaded) {
+      return
+    }
     this.setData({ reviewingRequestId: id, error: '' })
     const action = approve
       ? adminGoods.approveGoodsRequest(id, remark)
       : adminGoods.rejectGoodsRequest(id, remark)
     action
       .then(() => {
+        if (this._unloaded) return null
         wx.showToast({ title: approve ? '已批准' : '已驳回', icon: 'success' })
         return this.loadAgencyData(agencyId)
       })
-      .catch(err => this.showError(err, approve ? '批准失败' : '驳回失败'))
-      .finally(() => this.setData({ reviewingRequestId: 0 }))
+      .catch(err => {
+        if (!this._unloaded && (!err || err.code !== 'session_changed')) {
+          this.showError(err, approve ? '批准失败' : '驳回失败')
+        }
+      })
+      .finally(() => {
+        if (!this._unloaded) {
+          this.setData({ reviewingRequestId: 0 })
+        }
+      })
   },
 
   resetForm() {

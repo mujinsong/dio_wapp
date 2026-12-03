@@ -1,4 +1,5 @@
 {
   "navigationBarTitleText": "商品申请",
+  "enablePullDownRefresh": true,
   "onReachBottomDistance": 120
 }

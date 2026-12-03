@@ -1,3 +1,4 @@
 {
-  "navigationBarTitleText": "员工加积分"
+  "navigationBarTitleText": "员工加积分",
+  "enablePullDownRefresh": true
 }

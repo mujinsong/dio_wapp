@@ -1,5 +1,6 @@
 const shop = require('../../utils/shop')
 const operationRequest = require('../../utils/operationRequest')
+const session = require('../../utils/session')
 
 function normalizeToken(raw) {
   const text = (raw || '').trim()
@@ -59,6 +60,10 @@ Page({
     }
   },
 
+  onUnload() {
+    this._unloaded = true
+  },
+
   handleTokenInput(event) {
     const rawScanText = event.detail.value || ''
     this.setData({
@@ -111,12 +116,14 @@ Page({
       return
     }
 
+    const snapshot = session && typeof session.capture === 'function' ? session.capture() : null
     const operation = operationRequest.resolve('redeem', this.data.pendingRedeemRequest, {
       redeem_token: this.data.redeemToken
     })
     this.setData({ loading: true, error: '', result: null, pendingRedeemRequest: operation })
     shop.redeemOrder(this.data.redeemToken, operation.id)
       .then(result => {
+        if (this._unloaded || (snapshot && !session.isCurrent(snapshot))) return
         this.setData({
           result: presentResult(result),
           rawScanText: '',
@@ -126,21 +133,27 @@ Page({
         wx.showToast({ title: '核销成功', icon: 'success' })
       })
       .catch(err => {
-		const messages = {
-		  order_expired: '订单已超过核销期限，积分已自动退回',
-		  order_already_redeemed: '该订单已核销',
-		  redeem_token_not_found: '核销码无效或已刷新',
-		  order_not_pending: '当前订单不能核销'
-		}
+        if (this._unloaded || (err && err.code === 'session_changed') || (snapshot && !session.isCurrent(snapshot))) return
+        if (operationRequest.shouldDiscardOperationError && operationRequest.shouldDiscardOperationError(err)) {
+          this.setData({ pendingRedeemRequest: null })
+        }
+        const messages = {
+          order_expired: '订单已超过核销期限，积分已自动退回',
+          order_already_redeemed: '该订单已核销',
+          redeem_token_not_found: '核销码无效或已刷新',
+          order_not_pending: '当前订单不能核销'
+        }
         const raw = err.message || ''
-		const message = messages[err && err.code] || (raw === 'exchange order was already redeemed'
+        const message = messages[err && err.code] || (raw === 'exchange order was already redeemed'
           ? '该订单已核销'
-		  : (raw === 'redeem QR code is invalid' ? '核销码无效或已刷新' : (raw || '核销失败')))
+          : (raw === 'redeem QR code is invalid' ? '核销码无效或已刷新' : (raw || '核销失败')))
         this.setData({ error: message })
         wx.showToast({ title: message, icon: 'none' })
       })
       .finally(() => {
-        this.setData({ loading: false })
+        if (!this._unloaded) {
+          this.setData({ loading: false })
+        }
       })
   }
 })

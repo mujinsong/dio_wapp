@@ -97,12 +97,21 @@ Page({
 
   onHide() {
     this.clearLimitTimer()
+    this.clearNavTimer()
   },
 
   onUnload() {
     this._unloaded = true
     this._loadVersion = (this._loadVersion || 0) + 1
     this.clearLimitTimer()
+    this.clearNavTimer()
+  },
+
+  clearNavTimer() {
+    if (this._navTimer) {
+      clearTimeout(this._navTimer)
+      this._navTimer = null
+    }
   },
 
   loadPage() {
@@ -270,12 +279,16 @@ Page({
           })
         })
         wx.setStorageSync('user', user)
-        getApp().globalData.user = user
+        if (typeof getApp === 'function' && getApp() && getApp().globalData) {
+          getApp().globalData.user = user
+        }
         this.setData({ user, balance: result.after_points, allGoods, pendingExchangeRequest: null })
         this.applyGroup(this.data.activeGroupId, allGoods, result.after_points)
         wx.showToast({ title: '兑换成功', icon: 'success' })
         if (result.order && result.order.id) {
-          setTimeout(() => {
+          this.clearNavTimer()
+          this._navTimer = setTimeout(() => {
+            this._navTimer = null
             if (this._unloaded || !session.isCurrent(snapshot)) return
             wx.navigateTo({ url: `/pages/exchange-order-detail/exchange-order-detail?id=${result.order.id}` })
           }, 500)

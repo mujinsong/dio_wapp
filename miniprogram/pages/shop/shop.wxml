@@ -4,8 +4,8 @@
       <view class="eyebrow">POINTS SHOP</view>
       <view class="title">积分商店</view>
     </view>
-    <button class="refresh-button" loading="{{loading}}" bindtap="loadPage">
-      <text>↻</text>
+    <button class="refresh-button" loading="{{loading}}" disabled="{{loading}}" bindtap="loadPage">
+      <text wx:if="{{!loading}}">↻</text>
     </button>
   </view>
 

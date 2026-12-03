@@ -58,6 +58,19 @@ function clear(prefix, operationId, persist) {
   else wx.removeStorageSync(key)
 }
 
+function shouldDiscardOperationError(err) {
+  if (!err || typeof err.statusCode !== 'number') {
+    return false
+  }
+  return (
+    err.statusCode >= 400 &&
+    err.statusCode < 500 &&
+    err.statusCode !== 408 &&
+    err.statusCode !== 429 &&
+    err.code !== 'idempotency_in_progress'
+  )
+}
+
 module.exports = {
   list(prefix) {
     const actor = actorID()
@@ -68,5 +81,6 @@ module.exports = {
     return operations
   },
   resolve,
-  clear
+  clear,
+  shouldDiscardOperationError
 }

@@ -97,91 +97,80 @@ func (s *AdminReportService) Overview(ctx context.Context, operatorID uint64, ag
 		StaffStats:     make([]AdminStaffReport, 0),
 		StockMovements: make([]StockMovementDTO, 0),
 	}
-	grantRange := func() *gorm.DB {
-		return s.db.WithContext(ctx).Model(&model.PointGrantRequest{}).
-			Where("agency_id = ? AND created_at >= ? AND created_at < ?", agencyID, from, toExclusive)
-	}
-	var approvedGrants struct {
-		GrantCount    int64
-		GrantedPoints int64
-	}
-	if err := grantRange().Select(`
-		COALESCE(SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM point_correction_requests AS corrections WHERE corrections.original_grant_request_id = point_grant_requests.id AND corrections.request_status = ?) THEN 1 ELSE 0 END), 0) AS grant_count,
-		COALESCE(SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM point_correction_requests AS corrections WHERE corrections.original_grant_request_id = point_grant_requests.id AND corrections.request_status = ?) THEN points ELSE 0 END), 0) AS granted_points`, model.ApprovalStatusApproved, model.ApprovalStatusApproved).
-		Where("request_status = ?", model.ApprovalStatusApproved).Scan(&approvedGrants).Error; err != nil {
-		return AdminOverviewReport{}, err
-	}
-	report.Metrics.GrantCount = approvedGrants.GrantCount
-	report.Metrics.GrantedPoints = approvedGrants.GrantedPoints
-	var corrections struct {
+	var grantSummary struct {
+		GrantCount          int64
+		GrantedPoints       int64
 		CorrectedGrantCount int64
 		CorrectedPoints     int64
+		TicketSalesCount    int64
+		TicketSalesAmount   int64
+		PendingGrantCount   int64
+		PendingGrantPoints  int64
 	}
-	if err := s.db.WithContext(ctx).Table("point_correction_requests AS corrections").
-		Select("COUNT(*) AS corrected_grant_count, COALESCE(SUM(corrections.points), 0) AS corrected_points").
-		Joins("JOIN point_grant_requests AS grants ON grants.id = corrections.original_grant_request_id").
-		Where("corrections.agency_id = ? AND corrections.request_status = ? AND grants.created_at >= ? AND grants.created_at < ?", agencyID, model.ApprovalStatusApproved, from, toExclusive).
-		Scan(&corrections).Error; err != nil {
+	if err := s.db.WithContext(ctx).Table("point_grant_requests AS grants").
+		Select(`
+			COALESCE(SUM(CASE WHEN grants.request_status = ? AND corrections.id IS NULL THEN 1 ELSE 0 END), 0) AS grant_count,
+			COALESCE(SUM(CASE WHEN grants.request_status = ? AND corrections.id IS NULL THEN grants.points ELSE 0 END), 0) AS granted_points,
+			COALESCE(SUM(CASE WHEN corrections.id IS NOT NULL THEN 1 ELSE 0 END), 0) AS corrected_grant_count,
+			COALESCE(SUM(CASE WHEN corrections.id IS NOT NULL THEN corrections.points ELSE 0 END), 0) AS corrected_points,
+			COALESCE(SUM(CASE WHEN grants.request_status = ? AND grants.grant_mode = ? AND corrections.id IS NULL THEN 1 ELSE 0 END), 0) AS ticket_sales_count,
+			COALESCE(SUM(CASE WHEN grants.request_status = ? AND grants.grant_mode = ? AND corrections.id IS NULL THEN grants.total_amount ELSE 0 END), 0) AS ticket_sales_amount,
+			COALESCE(SUM(CASE WHEN grants.request_status = ? THEN 1 ELSE 0 END), 0) AS pending_grant_count,
+			COALESCE(SUM(CASE WHEN grants.request_status = ? THEN grants.points ELSE 0 END), 0) AS pending_grant_points`,
+			model.ApprovalStatusApproved,
+			model.ApprovalStatusApproved,
+			model.ApprovalStatusApproved, model.PointGrantModeTicket,
+			model.ApprovalStatusApproved, model.PointGrantModeTicket,
+			model.ApprovalStatusPending,
+			model.ApprovalStatusPending).
+		Joins("LEFT JOIN point_correction_requests AS corrections ON corrections.original_grant_request_id = grants.id AND corrections.request_status = ?", model.ApprovalStatusApproved).
+		Where("grants.agency_id = ? AND grants.created_at >= ? AND grants.created_at < ?", agencyID, from, toExclusive).
+		Scan(&grantSummary).Error; err != nil {
 		return AdminOverviewReport{}, err
 	}
-	report.Metrics.CorrectedGrantCount = corrections.CorrectedGrantCount
-	report.Metrics.CorrectedPoints = corrections.CorrectedPoints
-	var ticketSales struct {
-		TicketSalesCount  int64
-		TicketSalesAmount int64
-	}
-	if err := grantRange().Select(`
-		COALESCE(SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM point_correction_requests AS corrections WHERE corrections.original_grant_request_id = point_grant_requests.id AND corrections.request_status = ?) THEN 1 ELSE 0 END), 0) AS ticket_sales_count,
-		COALESCE(SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM point_correction_requests AS corrections WHERE corrections.original_grant_request_id = point_grant_requests.id AND corrections.request_status = ?) THEN total_amount ELSE 0 END), 0) AS ticket_sales_amount`,
-		model.ApprovalStatusApproved, model.ApprovalStatusApproved).
-		Where("request_status = ? AND grant_mode = ?", model.ApprovalStatusApproved, model.PointGrantModeTicket).
-		Scan(&ticketSales).Error; err != nil {
-		return AdminOverviewReport{}, err
-	}
-	report.Metrics.TicketSalesCount = ticketSales.TicketSalesCount
-	report.Metrics.TicketSalesAmount = ticketSales.TicketSalesAmount
-	var pendingGrants struct {
-		PendingGrantCount  int64
-		PendingGrantPoints int64
-	}
-	if err := grantRange().Select("COUNT(*) AS pending_grant_count, COALESCE(SUM(points), 0) AS pending_grant_points").
-		Where("request_status = ?", model.ApprovalStatusPending).Scan(&pendingGrants).Error; err != nil {
-		return AdminOverviewReport{}, err
-	}
-	report.Metrics.PendingGrantCount = pendingGrants.PendingGrantCount
-	report.Metrics.PendingGrantPoints = pendingGrants.PendingGrantPoints
+	report.Metrics.GrantCount = grantSummary.GrantCount
+	report.Metrics.GrantedPoints = grantSummary.GrantedPoints
+	report.Metrics.CorrectedGrantCount = grantSummary.CorrectedGrantCount
+	report.Metrics.CorrectedPoints = grantSummary.CorrectedPoints
+	report.Metrics.TicketSalesCount = grantSummary.TicketSalesCount
+	report.Metrics.TicketSalesAmount = grantSummary.TicketSalesAmount
+	report.Metrics.PendingGrantCount = grantSummary.PendingGrantCount
+	report.Metrics.PendingGrantPoints = grantSummary.PendingGrantPoints
 
-	orderRange := func() *gorm.DB {
-		return s.db.WithContext(ctx).Model(&model.ExchangeOrder{}).
-			Where("agency_id = ? AND created_at >= ? AND created_at < ?", agencyID, from, toExclusive)
+	var orderSummary struct {
+		ExchangeCount     int64
+		ExchangePoints    int64
+		RedeemedCount     int64
+		RefundedCount     int64
+		RefundedPoints    int64
+		PendingOrderCount int64
 	}
-	var exchanges struct {
-		ExchangeCount  int64
-		ExchangePoints int64
-	}
-	if err := orderRange().Select("COUNT(*) AS exchange_count, COALESCE(SUM(points_cost), 0) AS exchange_points").Scan(&exchanges).Error; err != nil {
+	if err := s.db.WithContext(ctx).Model(&model.ExchangeOrder{}).
+		Select(`
+			COUNT(*) AS exchange_count,
+			COALESCE(SUM(points_cost), 0) AS exchange_points,
+			COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) AS redeemed_count,
+			COALESCE(SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END), 0) AS refunded_count,
+			COALESCE(SUM(CASE WHEN status IN (?, ?) THEN points_cost ELSE 0 END), 0) AS refunded_points,
+			COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) AS pending_order_count`,
+			model.ExchangeOrderStatusRedeemed,
+			model.ExchangeOrderStatusCanceled, model.ExchangeOrderStatusExpired,
+			model.ExchangeOrderStatusCanceled, model.ExchangeOrderStatusExpired,
+			model.ExchangeOrderStatusPending).
+		Where("agency_id = ? AND created_at >= ? AND created_at < ?", agencyID, from, toExclusive).
+		Scan(&orderSummary).Error; err != nil {
 		return AdminOverviewReport{}, err
 	}
-	report.Metrics.ExchangeCount = exchanges.ExchangeCount
-	report.Metrics.ExchangePoints = exchanges.ExchangePoints
-	if err := orderRange().Where("status = ?", model.ExchangeOrderStatusRedeemed).Count(&report.Metrics.RedeemedCount).Error; err != nil {
-		return AdminOverviewReport{}, err
-	}
-	var refunds struct {
-		RefundedCount  int64
-		RefundedPoints int64
-	}
-	if err := orderRange().Select("COUNT(*) AS refunded_count, COALESCE(SUM(points_cost), 0) AS refunded_points").
-		Where("status IN ?", []string{model.ExchangeOrderStatusCanceled, model.ExchangeOrderStatusExpired}).Scan(&refunds).Error; err != nil {
-		return AdminOverviewReport{}, err
-	}
-	report.Metrics.RefundedCount = refunds.RefundedCount
-	report.Metrics.RefundedPoints = refunds.RefundedPoints
-	if err := orderRange().Where("status = ?", model.ExchangeOrderStatusPending).Count(&report.Metrics.PendingOrderCount).Error; err != nil {
-		return AdminOverviewReport{}, err
-	}
-	if err := s.db.WithContext(ctx).Model(&model.Goods{}).
-		Where("agency_id = ? AND status = ? AND stock <= ?", agencyID, model.GoodsStatusOnSale, 5).
+	report.Metrics.ExchangeCount = orderSummary.ExchangeCount
+	report.Metrics.ExchangePoints = orderSummary.ExchangePoints
+	report.Metrics.RedeemedCount = orderSummary.RedeemedCount
+	report.Metrics.RefundedCount = orderSummary.RefundedCount
+	report.Metrics.RefundedPoints = orderSummary.RefundedPoints
+	report.Metrics.PendingOrderCount = orderSummary.PendingOrderCount
+
+	if err := s.db.WithContext(ctx).Table("goods").
+		Joins("JOIN idol_groups ON idol_groups.id = goods.group_id AND idol_groups.agency_id = goods.agency_id").
+		Where("goods.agency_id = ? AND goods.status = ? AND goods.stock <= ? AND idol_groups.status = ?", agencyID, model.GoodsStatusOnSale, 5, model.MemberStatusNormal).
 		Count(&report.Metrics.LowStockGoodsCount).Error; err != nil {
 		return AdminOverviewReport{}, err
 	}

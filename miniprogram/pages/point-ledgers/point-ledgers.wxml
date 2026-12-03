@@ -6,13 +6,19 @@
 
   <view class="section-head">
     <text class="section-title">变动记录</text>
-    <text class="section-count">{{items.length}} 条</text>
+    <text class="section-count">已加载 {{visibleItems.length}} 条</text>
   </view>
 
-  <view wx:if="{{loading && !hasItems}}" class="state-panel">正在加载积分明细</view>
+  <view class="filter-tabs">
+    <button class="filter-tab {{filter === 'all' ? 'active' : ''}}" data-filter="all" bindtap="selectFilter">全部</button>
+    <button class="filter-tab {{filter === 'income' ? 'active' : ''}}" data-filter="income" bindtap="selectFilter">收入</button>
+    <button class="filter-tab {{filter === 'expense' ? 'active' : ''}}" data-filter="expense" bindtap="selectFilter">支出</button>
+  </view>
+
+  <view wx:if="{{loading && !items.length}}" class="state-panel">正在加载积分明细</view>
 
   <view wx:elif="{{hasItems}}" class="ledger-list">
-    <view wx:for="{{items}}" wx:key="id" class="ledger-item">
+    <view wx:for="{{visibleItems}}" wx:key="id" class="ledger-item">
       <view class="ledger-main">
         <view class="ledger-title">{{item.title_text}}</view>
         <view class="ledger-meta">{{item.group_text}} · {{item.time_text}}</view>
@@ -26,10 +32,16 @@
     <view class="load-state">{{loadingMore ? '正在加载' : (hasMore ? '继续上拉加载' : '已显示全部记录')}}</view>
   </view>
 
-  <view wx:else class="state-panel">
-    <view class="state-title">暂无积分变动</view>
-    <view class="state-copy">积分入账、兑换和退款记录会显示在这里</view>
+  <view wx:elif="{{error && !items.length}}" class="state-panel">
+    <view class="state-title">加载失败</view>
+    <view class="state-copy">{{error}}</view>
+    <button class="secondary-button retry-btn" bindtap="retryLoad">重新加载</button>
   </view>
 
-  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <view wx:else class="state-panel">
+    <view class="state-title">{{filter === 'all' ? '暂无积分变动' : '当前筛选下暂无记录'}}</view>
+    <view class="state-copy">{{filter === 'all' ? '积分入账、兑换和退款记录会显示在这里' : (hasMore ? '可继续上拉加载更多历史记录' : '试试切换其它筛选条件')}}</view>
+  </view>
+
+  <view wx:if="{{error && items.length}}" class="error">{{error}}</view>
 </view>

@@ -50,6 +50,9 @@
 }
 
 .type-option {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   height: 66rpx;
   margin: 0;
   padding: 0;
@@ -150,6 +153,10 @@
 }
 
 .group-filter-value {
+  max-width: 240rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   height: 54rpx;
   padding: 0 18rpx;
   border-radius: 6rpx;
@@ -179,6 +186,10 @@
 }
 
 .status-value {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 0 14rpx;
   background: #f1f4f8;
   color: #172033;
@@ -211,6 +222,8 @@
 }
 
 .export-button {
+  width: auto;
+  flex-shrink: 0;
   height: 60rpx;
   margin: 0;
   padding: 0 18rpx;

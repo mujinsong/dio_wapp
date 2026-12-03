@@ -366,6 +366,8 @@
 }
 
 .exchange-button {
+  width: 100%;
+  box-sizing: border-box;
   height: 62rpx;
   margin: 16rpx 0 0;
   border-radius: 8rpx;

@@ -4,8 +4,8 @@
       <view class="eyebrow">ADMIN</view>
       <view class="title">团体与商品</view>
     </view>
-    <button class="refresh-button" loading="{{loading}}" bindtap="loadAdmin">
-      <text>↻</text>
+    <button class="refresh-button" loading="{{loading}}" disabled="{{loading}}" bindtap="loadAdmin">
+      <text wx:if="{{!loading}}">↻</text>
     </button>
   </view>
 
@@ -14,12 +14,18 @@
   </view>
 
   <view wx:else>
-	<view class="agency-panel">
-	  <view class="label">当前事务所</view>
-	  <view class="picker-value">
-		<text>{{selectedAgencyLabel}}</text>
-	  </view>
-	</view>
+    <view class="agency-panel">
+      <view class="label">当前事务所</view>
+      <picker wx:if="{{adminAgencies.length > 1}}" mode="selector" range="{{adminAgencies}}" range-key="agency_name" value="{{agencyIndex}}" bindchange="handleAgencyChange">
+        <view class="picker-value">
+          <text>{{selectedAgencyLabel}}</text>
+          <text class="chevron">›</text>
+        </view>
+      </picker>
+      <view wx:else class="picker-value">
+        <text>{{selectedAgencyLabel}}</text>
+      </view>
+    </view>
 
     <view class="section-heading approval-heading">
       <view>
@@ -71,8 +77,8 @@
         </view>
 
         <view wx:if="{{item.request_status == 'pending'}}" class="approval-actions">
-          <view class="approval-button reject-approval {{reviewingRequestId == item.id ? 'disabled' : ''}}" data-id="{{item.id}}" bindtap="rejectGoodsRequest">{{reviewingRequestId == item.id ? '处理中' : '驳回'}}</view>
-          <view class="approval-button approve-approval {{reviewingRequestId == item.id ? 'disabled' : ''}}" data-id="{{item.id}}" bindtap="approveGoodsRequest">{{reviewingRequestId == item.id ? '处理中' : '批准'}}</view>
+          <view class="approval-button reject-approval {{reviewingRequestId > 0 ? 'disabled' : ''}}" data-id="{{item.id}}" bindtap="rejectGoodsRequest">{{reviewingRequestId == item.id ? '处理中' : '驳回'}}</view>
+          <view class="approval-button approve-approval {{reviewingRequestId > 0 ? 'disabled' : ''}}" data-id="{{item.id}}" bindtap="approveGoodsRequest">{{reviewingRequestId == item.id ? '处理中' : '批准'}}</view>
         </view>
       </view>
     </view>

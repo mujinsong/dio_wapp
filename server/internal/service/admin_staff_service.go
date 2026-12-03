@@ -418,10 +418,10 @@ func validateStaffFields(role string, status string, displayName string, remark 
 	if status != model.MemberStatusNormal && status != model.MemberStatusDisabled {
 		return xerr.New(400, "invalid_member_status", "status must be normal or disabled")
 	}
-	if utf8.RuneCountInString(displayName) > maxStaffDisplayNameRunes {
+	if !utf8.ValidString(displayName) || utf8.RuneCountInString(displayName) > maxStaffDisplayNameRunes {
 		return xerr.New(400, "invalid_display_name", "display name must not exceed 128 characters")
 	}
-	if utf8.RuneCountInString(remark) > maxStaffRemarkRunes {
+	if !utf8.ValidString(remark) || utf8.RuneCountInString(remark) > maxStaffRemarkRunes {
 		return xerr.New(400, "invalid_remark", "remark must not exceed 512 characters")
 	}
 	return nil

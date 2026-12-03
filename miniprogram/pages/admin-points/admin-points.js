@@ -20,10 +20,17 @@ function formatTime(raw) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+function resolveLedgerType(item) {
+  if (item.type === 'order_refund' && String(item.remark || '').indexOf('超时') >= 0) {
+    return '超时退款'
+  }
+  return typeNames[item.type] || '积分变动'
+}
+
 function presentLedger(item) {
   const delta = Number(item.delta_points || 0)
   return Object.assign({}, item, {
-    type_text: typeNames[item.type] || '积分变动',
+    type_text: resolveLedgerType(item),
     delta_text: `${delta > 0 ? '+' : ''}${delta}`,
     delta_class: delta >= 0 ? 'history-delta positive' : 'history-delta negative',
     time_text: formatTime(item.created_at),
@@ -66,7 +73,17 @@ Page({
       this._initialUserId = initialUserId
       this.setData({ userIdInput: String(initialUserId) })
     }
+    this._sessionSnapshot = session && typeof session.capture === 'function' ? session.capture() : null
     this.loadAdmin()
+  },
+
+  onShow() {
+    if (this._sessionSnapshot && session && typeof session.isCurrent === 'function' && !session.isCurrent(this._sessionSnapshot)) {
+      this._sessionSnapshot = session.capture()
+      this._targetVersion = (this._targetVersion || 0) + 1
+      this.setData({ target: null, hasTarget: false, ledgers: [], ledgerCursor: 0, ledgerHasMore: false, error: '' })
+      this.loadAdmin()
+    }
   },
 
   onReachBottom() {
@@ -262,7 +279,13 @@ Page({
         this.setData({ amount: '', remark: '', pendingAdjustmentRequest: null })
         return this.loadTarget(result.user_id)
       })
-      .catch(err => { if (!this._unloaded && err.code !== 'session_changed') this.showError(err, '积分纠错失败') })
+      .catch(err => {
+        if (operationRequest.shouldDiscardOperationError && operationRequest.shouldDiscardOperationError(err) && session.isCurrent(snapshot)) {
+          operationRequest.clear('admin_adjust', operation.id, true)
+          if (!this._unloaded) this.setData({ pendingAdjustmentRequest: null })
+        }
+        if (!this._unloaded && err.code !== 'session_changed') this.showError(err, '积分纠错失败')
+      })
       .finally(() => { if (!this._unloaded) this.setData({ saving: false }) })
   },
 

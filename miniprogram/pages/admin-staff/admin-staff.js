@@ -32,6 +32,7 @@ function presentMembers(items) {
 Page({
   data: {
     adminAgencies: [],
+    agencyIndex: 0,
     agencyId: 0,
     agencyName: '',
     hasAdminAgency: false,
@@ -42,6 +43,8 @@ Page({
     filterOptions: [{ id: 0, name: '全部团队' }],
     filterGroupIndex: 0,
     selectedFilterLabel: '全部团队',
+    memberKeyword: '',
+    memberStatusFilter: 'all',
     members: [],
     visibleMembers: [],
     hasVisibleMembers: false,
@@ -50,6 +53,7 @@ Page({
     selectedRoleLabel: roleOptions[0].label,
     form: emptyForm(),
     editingMemberId: 0,
+    editingGroupId: 0,
     editingMemberStatus: 'normal',
     editingMemberUpdatedAt: '',
     submitTitle: '添加成员',
@@ -62,55 +66,128 @@ Page({
     this.loadAdmin()
   },
 
+  onPullDownRefresh() {
+    this.loadAdmin().finally(() => {
+      if (typeof wx.stopPullDownRefresh === 'function') wx.stopPullDownRefresh()
+    })
+  },
+
+  onUnload() {
+    this._unloaded = true
+    this._adminVersion = (this._adminVersion || 0) + 1
+    this._dataVersion = (this._dataVersion || 0) + 1
+  },
+
   loadAdmin() {
+    const adminVersion = this._adminVersion = (this._adminVersion || 0) + 1
+    const previousAgencyId = this.data.agencyId
     this.setData({ loading: true, error: '' })
-    auth.me()
+    return auth.me()
       .then(user => {
+        if (this._unloaded || adminVersion !== this._adminVersion) return null
         const agencies = Array.isArray(user.admin_agencies) ? user.admin_agencies : []
-        const agency = agencies[0]
+        let agencyIndex = previousAgencyId
+          ? agencies.findIndex(item => item.agency_id === previousAgencyId)
+          : 0
+        if (agencyIndex < 0) agencyIndex = 0
+        const agency = agencies[agencyIndex]
         this.setData({
           adminAgencies: agencies,
+          agencyIndex,
           agencyId: agency ? agency.agency_id : 0,
           agencyName: agency ? agency.agency_name : '',
           hasAdminAgency: Boolean(agency)
         })
         return agency ? this.loadData(agency.agency_id) : null
       })
-      .catch(err => this.showError(err, '获取管理员权限失败'))
-      .finally(() => this.setData({ loading: false }))
+      .catch(err => {
+        if (this._unloaded || adminVersion !== this._adminVersion || (err && err.code === 'session_changed')) return
+        this.showError(err, '获取管理员权限失败')
+      })
+      .finally(() => {
+        if (!this._unloaded && adminVersion === this._adminVersion) {
+          this.setData({ loading: false })
+        }
+      })
+  },
+
+  handleAgencyChange(event) {
+    const index = Number(event.detail.value || 0)
+    const agency = this.data.adminAgencies[index]
+    if (!agency || agency.agency_id === this.data.agencyId) return
+    this.setData({
+      agencyIndex: index,
+      agencyId: agency.agency_id,
+      agencyName: agency.agency_name,
+      filterGroupIndex: 0,
+      selectedFilterLabel: '全部团队',
+      memberKeyword: '',
+      memberStatusFilter: 'all'
+    })
+    this.resetForm()
+    this.loadData(agency.agency_id)
   },
 
   loadData(agencyId) {
+    const dataVersion = this._dataVersion = (this._dataVersion || 0) + 1
     this.setData({ loading: true, error: '' })
     return Promise.all([adminGoods.listGroups(agencyId), adminStaff.list(agencyId)])
       .then(([groups, members]) => {
+        if (this._unloaded || dataVersion !== this._dataVersion) return
         const activeGroups = groups.filter(group => group.status === 'normal')
         const selectedGroup = activeGroups[this.data.assignmentGroupIndex] || activeGroups[0]
         this.setData({
           groups,
           activeGroups,
           assignmentGroupIndex: selectedGroup ? Math.max(0, activeGroups.findIndex(group => group.id === selectedGroup.id)) : 0,
-          assignmentGroupLabel: selectedGroup ? selectedGroup.name : '',
+          assignmentGroupLabel: this.data.editingMemberId ? this.data.assignmentGroupLabel : (selectedGroup ? selectedGroup.name : ''),
           filterOptions: [{ id: 0, name: '全部团队' }].concat(groups),
           members: presentMembers(members)
         })
         this.applyFilter()
       })
-      .catch(err => this.showError(err, '人员数据加载失败'))
-      .finally(() => this.setData({ loading: false }))
+      .catch(err => {
+        if (this._unloaded || dataVersion !== this._dataVersion || (err && err.code === 'session_changed')) return
+        this.showError(err, '人员数据加载失败')
+      })
+      .finally(() => {
+        if (!this._unloaded && dataVersion === this._dataVersion) {
+          this.setData({ loading: false })
+        }
+      })
   },
 
   applyFilter() {
     const option = this.data.filterOptions[this.data.filterGroupIndex]
     const groupId = option ? option.id : 0
-    const visibleMembers = groupId
-      ? this.data.members.filter(member => member.group_id === groupId)
-      : this.data.members
+    const keyword = String(this.data.memberKeyword || '').trim().toLowerCase()
+    const statusFilter = this.data.memberStatusFilter || 'all'
+    const visibleMembers = this.data.members.filter(member => {
+      if (groupId && member.group_id !== groupId) return false
+      if (statusFilter !== 'all' && member.status !== statusFilter) return false
+      if (keyword) {
+        const hay = `${member.name_text || ''} ${member.nickname || ''} ${member.user_id || ''} ${member.group_name || ''} ${member.remark || ''}`.toLowerCase()
+        if (hay.indexOf(keyword) < 0) return false
+      }
+      return true
+    })
     this.setData({
       visibleMembers,
       hasVisibleMembers: visibleMembers.length > 0,
       selectedFilterLabel: option ? option.name : '全部团队'
     })
+  },
+
+  handleMemberKeyword(event) {
+    this.setData({ memberKeyword: event.detail.value || '' })
+    this.applyFilter()
+  },
+
+  handleMemberStatusFilter(event) {
+    const memberStatusFilter = event.currentTarget.dataset.status || 'all'
+    if (memberStatusFilter === this.data.memberStatusFilter) return
+    this.setData({ memberStatusFilter })
+    this.applyFilter()
   },
 
   handleFilterChange(event) {
@@ -145,27 +222,29 @@ Page({
     if (this.data.saving) {
       return
     }
+    const isEditing = this.data.editingMemberId > 0
     const userId = Number(this.data.form.user_id)
     const group = this.data.activeGroups[this.data.assignmentGroupIndex]
+    const targetGroupId = isEditing ? (this.data.editingGroupId || (group ? group.id : 0)) : (group ? group.id : 0)
     const role = roleOptions[this.data.roleIndex] || roleOptions[0]
     if (!Number.isSafeInteger(userId) || userId <= 0) {
       wx.showToast({ title: '请输入正确会员编号', icon: 'none' })
       return
     }
-    if (!group) {
+    if (!isEditing && !targetGroupId) {
       wx.showToast({ title: '当前没有可用团队', icon: 'none' })
       return
     }
     const payload = {
       agency_id: this.data.agencyId,
-      group_id: group.id,
+      group_id: targetGroupId,
       user_id: userId,
       role: role.value,
       display_name: this.data.form.display_name.trim(),
       remark: this.data.form.remark.trim()
     }
     this.setData({ saving: true, error: '' })
-    const action = this.data.editingMemberId
+    const action = isEditing
       ? adminStaff.update(this.data.editingMemberId, {
         role: payload.role,
         status: this.data.editingMemberStatus,
@@ -174,14 +253,21 @@ Page({
         expected_updated_at: this.data.editingMemberUpdatedAt
       })
       : adminStaff.save(payload)
-    action
+    return action
       .then(() => {
-        wx.showToast({ title: this.data.editingMemberId ? '已保存' : '已添加', icon: 'success' })
+        if (this._unloaded) return null
+        wx.showToast({ title: isEditing ? '已保存' : '已添加', icon: 'success' })
         this.resetForm()
         return this.loadData(this.data.agencyId)
       })
-      .catch(err => this.showError(err, '保存成员失败'))
-      .finally(() => this.setData({ saving: false }))
+      .catch(err => {
+        if (!this._unloaded && (!err || err.code !== 'session_changed')) {
+          this.showError(err, '保存成员失败')
+        }
+      })
+      .finally(() => {
+        if (!this._unloaded) this.setData({ saving: false })
+      })
   },
 
   editMember(event) {
@@ -193,6 +279,7 @@ Page({
     const roleIndex = roleOptions.findIndex(role => role.value === member.role)
     this.setData({
       editingMemberId: member.id,
+      editingGroupId: member.group_id,
       editingMemberStatus: member.status,
       editingMemberUpdatedAt: member.updated_at,
       assignmentGroupIndex: groupIndex >= 0 ? groupIndex : 0,
@@ -206,7 +293,9 @@ Page({
       },
       submitTitle: '保存成员'
     })
-    wx.pageScrollTo({ scrollTop: 0, duration: 200 })
+    if (typeof wx.pageScrollTo === 'function') {
+      wx.pageScrollTo({ scrollTop: 0, duration: 200 })
+    }
   },
 
   toggleRole(event) {
@@ -294,6 +383,7 @@ Page({
     this.setData({
       form: emptyForm(),
       editingMemberId: 0,
+      editingGroupId: 0,
       editingMemberStatus: 'normal',
       editingMemberUpdatedAt: '',
       submitTitle: '添加成员',

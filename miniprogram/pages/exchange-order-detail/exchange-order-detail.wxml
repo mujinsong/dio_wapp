@@ -57,7 +57,7 @@
         <image wx:if="{{qrImage || redeemQR.qr_image}}" class="qr-image" src="{{qrImage || redeemQR.qr_image}}" mode="aspectFit"></image>
         <view wx:else class="qr-placeholder">{{qrLoading ? '正在生成' : '暂无核销码'}}</view>
       </view>
-      <button class="secondary-button" loading="{{qrLoading}}" bindtap="refreshQRCode">刷新核销码</button>
+      <button class="secondary-button" loading="{{qrLoading}}" disabled="{{qrLoading || canceling}}" bindtap="refreshQRCode">刷新核销码</button>
       <button class="cancel-button" loading="{{canceling}}" disabled="{{canceling || qrLoading}}" bindtap="cancelOrder">取消兑换并退回积分</button>
     </view>
 

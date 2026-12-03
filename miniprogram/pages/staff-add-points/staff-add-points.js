@@ -55,6 +55,7 @@ Page({
     selectedPaymentMethodLabel: paymentMethods[0].label,
     pointValue: '',
     remark: '',
+    initialLoading: true,
     loading: false,
     pendingGrantRequest: null,
     result: null,
@@ -76,23 +77,43 @@ Page({
     this.loadMe()
   },
 
+  onPullDownRefresh() {
+    this.loadMe().finally(() => {
+      if (typeof wx.stopPullDownRefresh === 'function') wx.stopPullDownRefresh()
+    })
+  },
+
   onUnload() {
     this._unloaded = true
+    this._meVersion = (this._meVersion || 0) + 1
   },
 
   loadMe() {
-    auth.me()
+    const version = this._meVersion = (this._meVersion || 0) + 1
+    this.setData({ initialLoading: true, error: '' })
+    return auth.me()
       .then(user => {
+        if (this._unloaded || version !== this._meVersion) return
         const staffGroups = Array.isArray(user.staff_groups) ? user.staff_groups : []
+        const currentGroup = this.data.staffGroups[this.data.groupIndex]
+        const targetGroupId = (currentGroup && currentGroup.group_id) || this._preferredGroupId
         let initialIndex = 0
-        if (this._preferredGroupId) {
-          const found = staffGroups.findIndex(group => group.group_id === this._preferredGroupId)
+        if (targetGroupId) {
+          const found = staffGroups.findIndex(group => group.group_id === targetGroupId)
           if (found >= 0) initialIndex = found
         }
         this.setGroupState(staffGroups, initialIndex)
       })
       .catch(err => {
-        wx.showToast({ title: err.message || '获取员工信息失败', icon: 'none' })
+        if (this._unloaded || version !== this._meVersion || err.code === 'session_changed') return
+        const message = err.message || '获取员工信息失败'
+        this.setData({ error: message })
+        wx.showToast({ title: message, icon: 'none' })
+      })
+      .finally(() => {
+        if (!this._unloaded && version === this._meVersion) {
+          this.setData({ initialLoading: false })
+        }
       })
   },
 

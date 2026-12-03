@@ -193,7 +193,25 @@ func (s *PointsService) ReviewPointCorrection(ctx context.Context, reviewerID ui
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&correction, correctionID).Error; err != nil {
 			return err
 		}
-		isAdmin, isLeader, err := activeReviewerRoleTx(tx, reviewerID, correction.AgencyID, correction.GroupID)
+		var grant model.PointGrantRequest
+		grantLocked := false
+		updateUserID := uint64(0)
+		if approve && correction.RequestStatus == model.ApprovalStatusPending {
+			grantErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&grant, correction.OriginalGrantRequestID).Error
+			if grantErr != nil && !errors.Is(grantErr, gorm.ErrRecordNotFound) {
+				return grantErr
+			}
+			grantLocked = grantErr == nil
+			if correction.UserID != reviewerID {
+				updateUserID = correction.UserID
+			}
+		}
+		lockedUsers, err := lockUsersOrderedTx(tx, []uint64{reviewerID}, updateUserID)
+		if err != nil {
+			return err
+		}
+		reviewerUser, hasReviewer := lockedUsers[reviewerID]
+		isAdmin, isLeader, err := activeReviewerRoleAfterUserLockTx(tx, reviewerUser, hasReviewer, correction.AgencyID, correction.GroupID)
 		if err != nil {
 			return err
 		}
@@ -217,16 +235,12 @@ func (s *PointsService) ReviewPointCorrection(ctx context.Context, reviewerID ui
 			}).Error
 		}
 
-		var grant model.PointGrantRequest
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&grant, correction.OriginalGrantRequestID).Error; err != nil {
-			return err
-		}
-		if grant.RequestStatus != model.ApprovalStatusApproved || grant.LedgerID == nil || *grant.LedgerID != correction.OriginalLedgerID || grant.UserID != correction.UserID || grant.Points != correction.Points {
+		if !grantLocked || grant.RequestStatus != model.ApprovalStatusApproved || grant.LedgerID == nil || *grant.LedgerID != correction.OriginalLedgerID || grant.UserID != correction.UserID || grant.Points != correction.Points {
 			return xerr.New(409, "correction_source_changed", "original point grant is inconsistent")
 		}
-		var user model.User
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, correction.UserID).Error; err != nil {
-			return err
+		user, hasTarget := lockedUsers[correction.UserID]
+		if !hasTarget {
+			return xerr.New(404, "user_not_found", "user not found")
 		}
 		if user.Status != model.UserStatusNormal {
 			return xerr.New(409, "correction_user_disabled", "target user is disabled")
@@ -259,6 +273,9 @@ func (s *PointsService) ReviewPointCorrection(ctx context.Context, reviewerID ui
 			Remark:       truncateRunes("积分冲正："+correction.Reason, MaxPointRemarkRunes),
 		}
 		if err := tx.Create(&ledger).Error; err != nil {
+			return err
+		}
+		if err := releaseStaffDailyGrant(tx, grant.SubmittedBy, correction.Points, grant.CreatedAt); err != nil {
 			return err
 		}
 		return tx.Model(&correction).Updates(map[string]any{

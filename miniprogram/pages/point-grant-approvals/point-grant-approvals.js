@@ -28,8 +28,11 @@ function formatTime(raw) {
 
 function presentRequest(item, currentUserId) {
   const statusText = { pending: '待审批', approved: '已批准', rejected: '已驳回' }
+  const isSelfInvolved = Boolean(currentUserId && (item.submitted_by === currentUserId || item.user_id === currentUserId))
+  const baseName = item.user_nickname || `会员 #${item.user_id}`
+  const targetText = item.user_nickname && item.user_id ? `${baseName} (#${item.user_id})` : baseName
   return Object.assign({}, item, {
-    target_text: item.user_nickname || `会员 #${item.user_id}`,
+    target_text: targetText,
     submitter_text: item.submitter_name || `工作人员 #${item.submitted_by}`,
     status_text: statusText[item.request_status] || item.request_status,
     status_class: `status ${item.request_status}`,
@@ -38,7 +41,8 @@ function presentRequest(item, currentUserId) {
     sale_text: item.grant_mode === 'ticket'
       ? `${item.ticket_unit_price} 元 × ${item.ticket_count} 张 · ${paymentText[item.payment_method] || item.payment_method}`
       : '手动积分发放',
-    can_review: item.request_status === 'pending' && (!currentUserId || (item.submitted_by !== currentUserId && item.user_id !== currentUserId))
+    self_restricted: item.request_status === 'pending' && isSelfInvolved,
+    can_review: item.request_status === 'pending' && !isSelfInvolved
   })
 }
 
@@ -92,7 +96,10 @@ Page({
   },
 
   onPullDownRefresh() {
-    this.loadRequests().finally(() => wx.stopPullDownRefresh())
+    const task = this._identityFailed ? this.loadIdentity() : this.loadRequests()
+    return Promise.resolve(task).finally(() => {
+      if (typeof wx.stopPullDownRefresh === 'function') wx.stopPullDownRefresh()
+    })
   },
 
   onReachBottom() {
@@ -100,22 +107,31 @@ Page({
   },
 
   retryLoad() {
+    if (this._identityFailed) {
+      return this.loadIdentity()
+    }
     return this.loadRequests(this.data.requests.length > 0 && this.data.hasMore)
   },
 
   onUnload() {
+    this._unloaded = true
+    this._identityVersion = (this._identityVersion || 0) + 1
     this._requestVersion = (this._requestVersion || 0) + 1
   },
 
   loadIdentity() {
+    const identityVersion = this._identityVersion = (this._identityVersion || 0) + 1
+    this._identityFailed = false
     this.setData({ loading: true, error: '' })
     let currentUserId = 0
-    auth.me()
+    return auth.me()
       .then(user => {
+        if (this._unloaded || identityVersion !== this._identityVersion) return null
         currentUserId = Number(user && user.id) || 0
         return loadReviewGroups(user)
       })
       .then(reviewGroups => {
+        if (this._unloaded || identityVersion !== this._identityVersion || !reviewGroups) return null
         const group = reviewGroups[0]
         this.setData({
           currentUserId,
@@ -126,6 +142,8 @@ Page({
         return this.loadRequests()
       })
       .catch(err => {
+        if (this._unloaded || identityVersion !== this._identityVersion || (err && err.code === 'session_changed')) return
+        this._identityFailed = true
         this.showError(err, '获取积分审批权限失败')
         this.setData({ loading: false })
       })
@@ -162,13 +180,13 @@ Page({
     this.setData({ loading: true, error: '' })
     return points.listPointGrantRequests(group.group_id, this.data.activeFilter, append ? this.data.nextCursor : 0, 20)
       .then(page => {
-        if (version !== this._requestVersion) return
+        if (this._unloaded || version !== this._requestVersion) return
         const items = page.items.map(item => presentRequest(item, this.data.currentUserId))
         const requests = append ? this.data.requests.concat(items) : items
         this.setData({ requests, showEmpty: requests.length === 0, nextCursor: page.next_cursor, hasMore: page.has_more })
       })
-      .catch(err => { if (version === this._requestVersion) this.showError(err, '积分申请加载失败') })
-      .finally(() => { if (version === this._requestVersion) this.setData({ loading: false }) })
+      .catch(err => { if (!this._unloaded && version === this._requestVersion && (!err || err.code !== 'session_changed')) this.showError(err, '积分申请加载失败') })
+      .finally(() => { if (!this._unloaded && version === this._requestVersion) this.setData({ loading: false }) })
   },
 
   approve(event) {

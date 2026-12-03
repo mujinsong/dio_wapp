@@ -34,12 +34,13 @@
       <view class="login-subtitle">现场积分兑换</view>
     </view>
 
-    <button class="wechat-button" loading="{{loading}}" bindtap="handleLogin">
+    <button class="wechat-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleLogin">
       <text class="wechat-icon">W</text>
       <text>微信一键登录</text>
     </button>
 
     <view class="login-note">仅用于识别你的会员账号</view>
+    <view wx:if="{{error}}" class="error">{{error}}</view>
   </view>
 
   <view wx:else class="dashboard">
@@ -51,8 +52,8 @@
           <view class="member-number" bindtap="copyMemberNo">MEMBER NO. {{user.member_no}} · 复制</view>
         </view>
       </view>
-      <button class="refresh-button" loading="{{loading}}" bindtap="handleRefresh" aria-label="刷新积分">
-        <text class="refresh-icon">↻</text>
+      <button class="refresh-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleRefresh" aria-label="刷新积分">
+        <text wx:if="{{!loading}}" class="refresh-icon">↻</text>
       </button>
     </view>
 
@@ -304,7 +305,6 @@
     </view>
 
     <view class="dashboard-foot">POINTS FOR EVERY LIVE MOMENT</view>
+    <view wx:if="{{error}}" class="error">{{error}}</view>
   </view>
-
-  <view wx:if="{{error}}" class="error">{{error}}</view>
 </view>

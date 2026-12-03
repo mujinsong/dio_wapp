@@ -23,6 +23,8 @@ page {
 }
 
 .primary-button {
+  width: 100%;
+  box-sizing: border-box;
   height: 88rpx;
   line-height: 88rpx;
   border-radius: 8rpx;
@@ -32,6 +34,8 @@ page {
 }
 
 .secondary-button {
+  width: 100%;
+  box-sizing: border-box;
   height: 80rpx;
   line-height: 80rpx;
   border-radius: 8rpx;

@@ -42,6 +42,12 @@ func (c Config) Validate() error {
 	if len(c.JWTSecret) < 32 || c.JWTSecret == "dev-secret-change-me" {
 		return fmt.Errorf("JWT_SECRET must be a random value of at least 32 characters")
 	}
+	if c.RedisDB < 0 || c.RedisDB > 15 {
+		return fmt.Errorf("REDIS_DB must be between 0 and 15")
+	}
+	if c.JWTTTL < 0 || c.ExchangeLockTTL < 0 || c.ExchangeLockWait < 0 || c.OrderRedeemTTL < 0 || c.OrderExpiryScan < 0 || c.MaintenanceScan < 0 || c.IdempotencyRetention < 0 {
+		return fmt.Errorf("configured durations must not be negative")
+	}
 	if c.AppEnv == "local" {
 		return nil
 	}

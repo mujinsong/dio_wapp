@@ -144,3 +144,40 @@
   color: #b42318;
   font-size: 25rpx;
 }
+
+.filter-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12rpx;
+  margin-bottom: 18rpx;
+}
+
+.filter-tab {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 0;
+  height: 64rpx;
+  line-height: 64rpx;
+  border-radius: 8rpx;
+  background: #ffffff;
+  border: 1rpx solid #e5eaf2;
+  color: #667085;
+  font-size: 24rpx;
+  font-weight: 700;
+  padding: 0;
+}
+
+.filter-tab::after {
+  border: 0;
+}
+
+.filter-tab.active {
+  background: #111827;
+  border-color: #111827;
+  color: #ffffff;
+}
+
+.retry-btn {
+  margin-top: 24rpx;
+}

@@ -5,7 +5,7 @@
       <view class="title">我的积分二维码</view>
     </view>
     <button class="icon-button" loading="{{loading}}" disabled="{{loading}}" bindtap="createQRCode">
-      <text>↻</text>
+      <text wx:if="{{!loading}}">↻</text>
     </button>
   </view>
 

@@ -6,9 +6,9 @@
     </view>
   </view>
 
-  <view wx:if="{{!reviewGroups.length && !loading}}" class="state-panel">当前账号没有积分审批权限</view>
+  <view wx:if="{{!reviewGroups.length && !loading && !error}}" class="state-panel">当前账号没有积分审批权限</view>
 
-  <block wx:else>
+  <block wx:elif="{{reviewGroups.length}}">
     <picker mode="selector" range="{{reviewGroups}}" range-key="group_name" value="{{groupIndex}}" bindchange="handleGroupChange">
       <view class="group-picker">
         <text>{{selectedGroupLabel || '选择团队'}}</text>
@@ -44,6 +44,7 @@
           <button class="reject-button" data-id="{{item.id}}" disabled="{{reviewingId > 0}}" bindtap="reject">驳回</button>
           <button class="approve-button" data-id="{{item.id}}" loading="{{reviewingId === item.id}}" disabled="{{reviewingId > 0}}" bindtap="approve">批准入账</button>
         </view>
+        <view wx:elif="{{item.self_restricted}}" class="self-hint">本人提交或涉及本人账户，不可自审</view>
       </view>
     </view>
   </block>

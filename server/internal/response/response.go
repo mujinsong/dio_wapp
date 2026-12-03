@@ -10,6 +10,9 @@ import (
 )
 
 func Error(c *app.RequestContext, status int, code string, message string) {
+	if _, exists := c.Get(ErrorKey); !exists {
+		c.Set(ErrorKey, xerr.New(status, code, message))
+	}
 	errorPayload := map[string]any{
 		"code":    code,
 		"message": message,

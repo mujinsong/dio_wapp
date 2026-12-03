@@ -14,30 +14,81 @@ import (
 )
 
 func (s *ShopService) BackfillOrderExpirations(ctx context.Context) error {
-	var orders []model.ExchangeOrder
-	if err := s.db.WithContext(ctx).
-		Where("status = ? AND expires_at IS NULL", model.ExchangeOrderStatusPending).
-		Find(&orders).Error; err != nil {
-		return err
-	}
-	for _, order := range orders {
-		expiresAt := order.CreatedAt.Add(s.orderRedeemTTL)
-		if err := s.db.WithContext(ctx).Model(&order).Update("expires_at", &expiresAt).Error; err != nil {
+	const batchSize = 200
+	var lastID uint64
+	for {
+		var orders []model.ExchangeOrder
+		if err := s.db.WithContext(ctx).
+			Where("status = ? AND expires_at IS NULL AND id > ?", model.ExchangeOrderStatusPending, lastID).
+			Order("id ASC").
+			Limit(batchSize).
+			Find(&orders).Error; err != nil {
 			return err
 		}
+		if len(orders) == 0 {
+			return nil
+		}
+		for _, order := range orders {
+			expiresAt := order.CreatedAt.Add(s.orderRedeemTTL)
+			if err := s.db.WithContext(ctx).Model(&order).Update("expires_at", &expiresAt).Error; err != nil {
+				return err
+			}
+			lastID = order.ID
+		}
+		if len(orders) < batchSize {
+			return nil
+		}
 	}
-	return nil
 }
 
 func (s *ShopService) ExpirePendingOrders(ctx context.Context, now time.Time, limit int) (int, error) {
 	limit = normalizeExpiryLimit(limit)
-	var ids []uint64
-	if err := s.db.WithContext(ctx).Model(&model.ExchangeOrder{}).
-		Where("status = ? AND expires_at IS NOT NULL AND expires_at <= ?", model.ExchangeOrderStatusPending, now).
-		Order("expires_at ASC, id ASC").Limit(limit).Pluck("id", &ids).Error; err != nil {
-		return 0, err
+	const maxBatches = 5
+	type expiryCandidate struct {
+		ID        uint64    `gorm:"column:id"`
+		ExpiresAt time.Time `gorm:"column:expires_at"`
 	}
-	return s.expirePendingOrderIDs(ctx, ids, now)
+
+	totalExpired := 0
+	var failures []error
+	var hasCursor bool
+	var lastExpiresAt time.Time
+	var lastID uint64
+
+	for batch := 0; batch < maxBatches; batch++ {
+		query := s.db.WithContext(ctx).
+			Table("exchange_orders").
+			Select("id, expires_at").
+			Where("status = ? AND expires_at IS NOT NULL AND expires_at <= ?", model.ExchangeOrderStatusPending, now)
+		if hasCursor {
+			query = query.Where("(expires_at > ? OR (expires_at = ? AND id > ?))", lastExpiresAt, lastExpiresAt, lastID)
+		}
+		var rows []expiryCandidate
+		if err := query.Order("expires_at ASC, id ASC").Limit(limit).Scan(&rows).Error; err != nil {
+			failures = append(failures, err)
+			break
+		}
+		if len(rows) == 0 {
+			break
+		}
+		ids := make([]uint64, len(rows))
+		for i, row := range rows {
+			ids[i] = row.ID
+		}
+		expired, err := s.expirePendingOrderIDs(ctx, ids, now)
+		totalExpired += expired
+		if err != nil {
+			failures = append(failures, err)
+		}
+		if ctx.Err() != nil || len(rows) < limit {
+			break
+		}
+		lastRow := rows[len(rows)-1]
+		lastExpiresAt = lastRow.ExpiresAt
+		lastID = lastRow.ID
+		hasCursor = true
+	}
+	return totalExpired, errors.Join(failures...)
 }
 
 func (s *ShopService) expirePendingOrdersForUser(ctx context.Context, userID uint64, now time.Time, limit int) (int, error) {

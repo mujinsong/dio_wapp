@@ -93,6 +93,9 @@
 }
 
 .quick-button {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   display: flex;
   height: 78rpx;
   margin: 0;
@@ -281,6 +284,8 @@
 }
 
 .tab-option {
+  width: auto;
+  flex-shrink: 0;
   height: 54rpx;
   margin: 0;
   padding: 0 18rpx;

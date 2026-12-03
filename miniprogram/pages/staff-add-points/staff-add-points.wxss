@@ -235,6 +235,9 @@
 }
 
 .preset-chip {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   height: 58rpx;
   margin: 0;
   padding: 0;

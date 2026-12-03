@@ -176,6 +176,8 @@
 }
 
 .cancel-button {
+  width: 100%;
+  box-sizing: border-box;
   height: 80rpx;
   margin-top: 20rpx;
   border: 1rpx solid #f3b8b3;

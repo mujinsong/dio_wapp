@@ -80,7 +80,7 @@ services:
     restart: unless-stopped
     volumes:
       - dio_wapp_redis:/data
-    command: ["sh", "-c", "exec redis-server --appendonly yes --maxmemory \"$${REDIS_MAXMEMORY:-256mb}\" --maxmemory-policy volatile-ttl --requirepass \"$$REDIS_PASSWORD\""]
+    command: ["sh", "-c", "exec redis-server --appendonly yes --maxmemory \"$${REDIS_MAXMEMORY:-256mb}\" --maxmemory-policy volatile-lru --requirepass \"$$REDIS_PASSWORD\""]
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
       REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-256mb}

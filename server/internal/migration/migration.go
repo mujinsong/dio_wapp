@@ -39,6 +39,7 @@ var migrations = []migration{
 		return db.AutoMigrate(&model.IdempotencyRecord{})
 	}},
 	{version: 7, name: "reconciliation_indexes", apply: migrateReconciliationIndexes},
+	{version: 8, name: "operations_report_indexes", apply: migrateOperationsReportIndexes},
 }
 
 func Run(ctx context.Context, database *gorm.DB) (err error) {
@@ -185,6 +186,26 @@ func migrateReconciliationIndexes(db *gorm.DB) error {
 	}{
 		{&model.PointLedger{}, "idx_point_reference_type"},
 		{&model.StockMovement{}, "idx_stock_reference_type"},
+	}
+	for _, item := range indexSets {
+		if !db.Migrator().HasTable(item.model) || db.Migrator().HasIndex(item.model, item.index) {
+			continue
+		}
+		if err := db.Migrator().CreateIndex(item.model, item.index); err != nil {
+			return fmt.Errorf("create index %s: %w", item.index, err)
+		}
+	}
+	return nil
+}
+
+func migrateOperationsReportIndexes(db *gorm.DB) error {
+	indexSets := []struct {
+		model any
+		index string
+	}{
+		{&model.ExchangeOrder{}, "idx_exchange_agency_created"},
+		{&model.PointGrantRequest{}, "idx_point_grant_agency_created"},
+		{&model.PointCorrectionRequest{}, "idx_point_correction_grant_status"},
 	}
 	for _, item := range indexSets {
 		if !db.Migrator().HasTable(item.model) || db.Migrator().HasIndex(item.model, item.index) {

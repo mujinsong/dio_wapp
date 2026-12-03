@@ -112,7 +112,10 @@ Page({
   },
 
   onPullDownRefresh() {
-    this.loadCurrent().finally(() => wx.stopPullDownRefresh())
+    const task = this._identityFailed ? this.loadIdentity() : this.loadCurrent()
+    return Promise.resolve(task).finally(() => {
+      if (typeof wx.stopPullDownRefresh === 'function') wx.stopPullDownRefresh()
+    })
   },
 
   onReachBottom() {
@@ -120,25 +123,34 @@ Page({
   },
 
   retryLoad() {
+    if (this._identityFailed) {
+      return this.loadIdentity()
+    }
     const items = this.data.activeTab === 'review' ? this.data.reviewRequests : this.data.mineRequests
     return this.loadCurrent(items.length > 0 && this.data.hasMore)
   },
 
   onUnload() {
+    this._unloaded = true
+    this._identityVersion = (this._identityVersion || 0) + 1
     this._requestVersion = (this._requestVersion || 0) + 1
   },
 
   loadIdentity() {
+    const identityVersion = this._identityVersion = (this._identityVersion || 0) + 1
+    this._identityFailed = false
     this.setData({ loading: true, error: '' })
     let currentUserId = 0
     let isStaff = false
     return auth.me()
       .then(user => {
+        if (this._unloaded || identityVersion !== this._identityVersion) return null
         currentUserId = Number(user && user.id) || 0
         isStaff = Array.isArray(user && user.staff_groups) && user.staff_groups.length > 0
         return loadReviewGroups(user)
       })
       .then(reviewGroups => {
+        if (this._unloaded || identityVersion !== this._identityVersion || !reviewGroups) return null
         const group = reviewGroups[0]
         const activeTab = !this.data.sourceGrant && !isStaff && reviewGroups.length > 0
           ? 'review'
@@ -154,6 +166,8 @@ Page({
         return this.loadCurrent()
       })
       .catch(err => {
+        if (this._unloaded || identityVersion !== this._identityVersion || (err && err.code === 'session_changed')) return
+        this._identityFailed = true
         this.showError(err, '冲正信息加载失败')
         this.setData({ loading: false })
       })
@@ -196,12 +210,12 @@ Page({
     const action = tab === 'review' ? corrections.listReview(group.group_id, reviewStatus, cursor, 20) : corrections.listMine('all', cursor, 20)
     return action
       .then(page => {
-        if (version !== this._requestVersion) return
+        if (this._unloaded || version !== this._requestVersion) return
         const items = page.items.map(item => presentRequest(item, this.data.currentUserId))
         this.setData({ [key]: append ? this.data[key].concat(items) : items, nextCursor: page.next_cursor, hasMore: page.has_more })
       })
-      .catch(err => { if (version === this._requestVersion) this.showError(err, '冲正申请加载失败') })
-      .finally(() => { if (version === this._requestVersion) this.setData({ loading: false }) })
+      .catch(err => { if (!this._unloaded && version === this._requestVersion && (!err || err.code !== 'session_changed')) this.showError(err, '冲正申请加载失败') })
+      .finally(() => { if (!this._unloaded && version === this._requestVersion) this.setData({ loading: false }) })
   },
 
   handleGroupChange(event) {
@@ -260,12 +274,23 @@ Page({
     corrections.submit(Object.assign({}, payload, { request_id: operation.id }))
       .then(() => {
         operationRequest.clear('point_correction', operation.id, true)
+        if (this._unloaded) return null
         this.setData({ sourceGrant: null, reason: '', pendingSubmit: null })
         wx.showToast({ title: '冲正申请已提交', icon: 'success' })
         return this.loadCurrent()
       })
-      .catch(err => this.showError(err, '冲正申请提交失败'))
-      .finally(() => this.setData({ submitting: false }))
+      .catch(err => {
+        if (operationRequest.shouldDiscardOperationError && operationRequest.shouldDiscardOperationError(err)) {
+          operationRequest.clear('point_correction', operation.id, true)
+          if (!this._unloaded) this.setData({ pendingSubmit: null })
+        }
+        if (!this._unloaded && (!err || err.code !== 'session_changed')) {
+          this.showError(err, '冲正申请提交失败')
+        }
+      })
+      .finally(() => {
+        if (!this._unloaded) this.setData({ submitting: false })
+      })
   },
 
   approve(event) {

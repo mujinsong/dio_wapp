@@ -4,8 +4,8 @@
       <view class="eyebrow">EXCHANGE</view>
       <view class="title">我的兑换</view>
     </view>
-    <button class="refresh-button" loading="{{loading}}" bindtap="loadOrders">
-      <text>↻</text>
+    <button class="refresh-button" loading="{{loading}}" disabled="{{loading}}" bindtap="loadOrders">
+      <text wx:if="{{!loading}}">↻</text>
     </button>
   </view>
 

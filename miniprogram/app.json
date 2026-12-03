@@ -24,7 +24,8 @@
     "navigationBarTitleText": "DIO 积分",
     "navigationBarBackgroundColor": "#111827",
     "navigationBarTextStyle": "white",
-    "backgroundColor": "#f5f7fb"
+    "backgroundColor": "#f5f7fb",
+    "backgroundTextStyle": "dark"
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json"

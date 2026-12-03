@@ -79,6 +79,10 @@ Page({
   },
 
   onPullDownRefresh() {
+    if (this.data.canceling) {
+      wx.stopPullDownRefresh()
+      return
+    }
     this.loadDetail(false).finally(() => wx.stopPullDownRefresh())
   },
 
@@ -164,6 +168,9 @@ Page({
         const message = err.message || '核销码生成失败'
         this.setData({ error: message })
         wx.showToast({ title: message, icon: 'none' })
+        if (err.code === 'order_not_pending' || err.code === 'order_expired') {
+          this.loadDetail(false)
+        }
       })
       .finally(() => {
         if (!this._unloaded && version === this._qrVersion) {

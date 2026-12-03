@@ -230,6 +230,9 @@
 }
 
 .wechat-button {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
   display: flex;
   height: 96rpx;
   align-items: center;
@@ -485,6 +488,8 @@
 }
 
 .action-button {
+  width: 100%;
+  box-sizing: border-box;
   display: flex;
   min-height: 112rpx;
   align-items: center;

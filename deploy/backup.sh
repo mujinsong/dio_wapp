@@ -37,6 +37,10 @@ if [ ! -s "$raw_file" ]; then
   echo "database backup is empty" >&2
   exit 1
 fi
+if ! tail -n 5 "$raw_file" | grep -q "Dump completed"; then
+  echo "database backup is incomplete (missing mysqldump completion marker)" >&2
+  exit 1
+fi
 
 gzip -c "$raw_file" > "$compressed_file"
 gzip -t "$compressed_file"

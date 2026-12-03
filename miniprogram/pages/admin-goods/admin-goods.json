@@ -1,3 +1,4 @@
 {
-  "navigationBarTitleText": "团体与商品"
+  "navigationBarTitleText": "团体与商品",
+  "enablePullDownRefresh": true
 }

@@ -19,17 +19,24 @@ function getLoginCode() {
         }
         reject(new Error('微信登录失败'))
       },
-      fail(err) {
-        reject(err)
+      fail() {
+        reject(new Error('微信登录失败，请稍后重试'))
       }
     })
   })
 }
 
+function setGlobalUser(user) {
+  const app = typeof getApp === 'function' ? getApp() : null
+  if (app && app.globalData) {
+    app.globalData.user = user
+  }
+}
+
 function saveSession(result) {
   wx.setStorageSync('token', result.token)
   wx.setStorageSync('user', result.user)
-  getApp().globalData.user = result.user
+  setGlobalUser(result.user)
   return result.user
 }
 
@@ -64,7 +71,7 @@ module.exports = {
         session.assertCurrent(snapshot)
         if (profile !== profileVersion) throw session.changedError()
         wx.setStorageSync('user', result.user)
-        getApp().globalData.user = result.user
+        setGlobalUser(result.user)
         return result.user
       })
       .catch(err => {
@@ -79,6 +86,6 @@ module.exports = {
     pendingLogin = null
     wx.removeStorageSync('token')
     wx.removeStorageSync('user')
-    getApp().globalData.user = null
+    setGlobalUser(null)
   }
 }

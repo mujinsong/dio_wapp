@@ -23,16 +23,31 @@ function toForm(saleStartsAt) {
 }
 
 function toISO(form) {
-  if (!form.schedule_enabled) {
+  if (!form || !form.schedule_enabled) {
     return null
   }
-  const dateParts = String(form.sale_start_date || '').split('-').map(Number)
-  const timeParts = String(form.sale_start_time || '').split(':').map(Number)
-  if (dateParts.length !== 3 || timeParts.length !== 2 || dateParts.some(Number.isNaN) || timeParts.some(Number.isNaN)) {
+  const dateText = String(form.sale_start_date || '').trim()
+  const timeText = String(form.sale_start_time || '').trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateText) || !/^\d{2}:\d{2}$/.test(timeText)) {
     return ''
   }
-  const value = new Date(dateParts[0], dateParts[1] - 1, dateParts[2], timeParts[0], timeParts[1], 0, 0)
-  return Number.isNaN(value.getTime()) ? '' : value.toISOString()
+  const [year, month, day] = dateText.split('-').map(Number)
+  const [hour, minute] = timeText.split(':').map(Number)
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    return ''
+  }
+  const value = new Date(year, month - 1, day, hour, minute, 0, 0)
+  if (
+    Number.isNaN(value.getTime()) ||
+    value.getFullYear() !== year ||
+    value.getMonth() !== month - 1 ||
+    value.getDate() !== day ||
+    value.getHours() !== hour ||
+    value.getMinutes() !== minute
+  ) {
+    return ''
+  }
+  return value.toISOString()
 }
 
 function format(saleStartsAt) {

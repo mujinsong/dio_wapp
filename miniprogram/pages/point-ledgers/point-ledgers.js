@@ -9,6 +9,13 @@ const typeNames = {
   grant_reversal: '积分冲正'
 }
 
+function resolveLedgerTitle(item) {
+  if (item.type === 'order_refund' && String(item.remark || '').indexOf('超时') >= 0) {
+    return '订单超时退款'
+  }
+  return typeNames[item.type] || '积分变动'
+}
+
 function formatTime(raw) {
   const date = new Date(raw)
   if (!Number.isFinite(date.getTime())) {
@@ -21,7 +28,8 @@ function formatTime(raw) {
 function presentLedger(item) {
   const delta = Number(item.delta_points || 0)
   return Object.assign({}, item, {
-    title_text: typeNames[item.type] || '积分变动',
+    delta_num: delta,
+    title_text: resolveLedgerTitle(item),
     group_text: item.group_name || item.agency_name || '事务所积分',
     remark_text: item.remark || '无备注',
     time_text: formatTime(item.created_at),
@@ -31,10 +39,18 @@ function presentLedger(item) {
   })
 }
 
+function applyFilter(items, filter) {
+  if (filter === 'income') return items.filter(item => item.delta_num > 0)
+  if (filter === 'expense') return items.filter(item => item.delta_num < 0)
+  return items
+}
+
 Page({
   data: {
     balance: 0,
+    filter: 'all',
     items: [],
+    visibleItems: [],
     hasItems: false,
     cursor: 0,
     hasMore: false,
@@ -48,7 +64,9 @@ Page({
   },
 
   onPullDownRefresh() {
-    this.refresh().finally(() => wx.stopPullDownRefresh())
+    this.refresh().finally(() => {
+      if (typeof wx.stopPullDownRefresh === 'function') wx.stopPullDownRefresh()
+    })
   },
 
   onReachBottom() {
@@ -58,6 +76,17 @@ Page({
   onUnload() {
     this._listVersion = (this._listVersion || 0) + 1
     this._balanceVersion = (this._balanceVersion || 0) + 1
+  },
+
+  selectFilter(e) {
+    const filter = e.currentTarget.dataset.filter || 'all'
+    if (filter === this.data.filter) return
+    const visibleItems = applyFilter(this.data.items, filter)
+    this.setData({ filter, visibleItems, hasItems: visibleItems.length > 0 })
+  },
+
+  retryLoad() {
+    this.refresh()
   },
 
   refresh() {
@@ -76,7 +105,7 @@ Page({
     if (!reset && (this.data.loading || this.data.loadingMore || !this.data.hasMore)) return Promise.resolve()
     const version = this._listVersion = (this._listVersion || 0) + 1
     if (reset) {
-      this.setData({ loading: true, loadingMore: false, error: '', cursor: 0, hasMore: false, items: [], hasItems: false })
+      this.setData({ loading: true, loadingMore: false, error: '', cursor: 0, hasMore: false, items: [], visibleItems: [], hasItems: false })
     } else {
       this.setData({ loadingMore: true, error: '' })
     }
@@ -86,9 +115,11 @@ Page({
         if (version !== this._listVersion) return
         const nextItems = (page.items || []).map(presentLedger)
         const items = reset ? nextItems : this.data.items.concat(nextItems)
+        const visibleItems = applyFilter(items, this.data.filter)
         this.setData({
           items,
-          hasItems: items.length > 0,
+          visibleItems,
+          hasItems: visibleItems.length > 0,
           cursor: page.next_cursor || 0,
           hasMore: !!page.has_more
         })

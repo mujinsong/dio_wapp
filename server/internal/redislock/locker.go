@@ -38,9 +38,10 @@ func New(addr string, password string, db int) *Locker {
 		Addr:         addr,
 		Password:     password,
 		DB:           db,
-		DialTimeout:  time.Second,
-		ReadTimeout:  time.Second,
-		WriteTimeout: time.Second,
+		MaxRetries:   1,
+		DialTimeout:  500 * time.Millisecond,
+		ReadTimeout:  500 * time.Millisecond,
+		WriteTimeout: 500 * time.Millisecond,
 	})}
 }
 

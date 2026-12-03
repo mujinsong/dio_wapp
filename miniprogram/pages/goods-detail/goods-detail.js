@@ -87,19 +87,30 @@ Page({
   },
 
   onShow() {
-    if (this.data.goods) {
+    if (this.data.hasGoods && !this.data.loading && !this.data.buying) {
+      this.loadDetail()
+    } else if (this.data.goods) {
       this.scheduleLimitRefresh(this.data.goods)
     }
   },
 
   onHide() {
     this.clearLimitTimer()
+    this.clearNavTimer()
   },
 
   onUnload() {
     this._unloaded = true
     this._loadVersion = (this._loadVersion || 0) + 1
     this.clearLimitTimer()
+    this.clearNavTimer()
+  },
+
+  clearNavTimer() {
+    if (this._navTimer) {
+      clearTimeout(this._navTimer)
+      this._navTimer = null
+    }
   },
 
   loadDetail() {
@@ -136,6 +147,7 @@ Page({
   },
 
   scheduleLimitRefresh(goods) {
+    this.clearLimitTimer()
     if (!goods.purchase_limit_active || !goods.purchase_limit_ends_at) {
       return
     }
@@ -210,7 +222,9 @@ Page({
         })
         wx.showToast({ title: '兑换成功', icon: 'success' })
         if (result.order && result.order.id) {
-          setTimeout(() => {
+          this.clearNavTimer()
+          this._navTimer = setTimeout(() => {
+            this._navTimer = null
             if (this._unloaded || !session.isCurrent(snapshot)) return
             wx.navigateTo({ url: `/pages/exchange-order-detail/exchange-order-detail?id=${result.order.id}` })
           }, 500)

@@ -102,3 +102,20 @@ func TestLoadRejectsIntegerBeforeDurationOverflow(t *testing.T) {
 		t.Fatalf("expected oversized duration source to fail validation, got %v", err)
 	}
 }
+
+func TestValidateRejectsNegativeRedisDBAndDurationsInLocalMode(t *testing.T) {
+	if err := (Config{
+		AppEnv:    "local",
+		JWTSecret: "01234567890123456789012345678901",
+		RedisDB:   -1,
+	}).Validate(); err == nil {
+		t.Fatal("expected negative REDIS_DB to fail validation in local mode")
+	}
+	if err := (Config{
+		AppEnv:          "local",
+		JWTSecret:       "01234567890123456789012345678901",
+		OrderExpiryScan: -time.Second,
+	}).Validate(); err == nil {
+		t.Fatal("expected negative duration to fail validation in local mode")
+	}
+}

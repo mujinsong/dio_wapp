@@ -239,9 +239,11 @@ func (h *PointsHandler) reviewPointGrant(ctx context.Context, c *app.RequestCont
 		return
 	}
 	var req reviewPointGrantRequest
-	if err := c.BindAndValidate(&req); err != nil {
-		response.Error(c, consts.StatusBadRequest, "invalid_request", "invalid request body")
-		return
+	if len(c.Request.Body()) > 0 {
+		if err := c.BindAndValidate(&req); err != nil {
+			response.Error(c, consts.StatusBadRequest, "invalid_request", "invalid request body")
+			return
+		}
 	}
 	result, err := h.pointsService.ReviewPointGrant(ctx, reviewerID, requestID, approve, req.Remark)
 	if err != nil {
@@ -333,9 +335,11 @@ func (h *PointsHandler) reviewPointCorrection(ctx context.Context, c *app.Reques
 		return
 	}
 	var req reviewPointGrantRequest
-	if err := c.BindAndValidate(&req); err != nil {
-		response.Error(c, consts.StatusBadRequest, "invalid_request", "invalid request body")
-		return
+	if len(c.Request.Body()) > 0 {
+		if err := c.BindAndValidate(&req); err != nil {
+			response.Error(c, consts.StatusBadRequest, "invalid_request", "invalid request body")
+			return
+		}
 	}
 	result, err := h.pointsService.ReviewPointCorrection(ctx, reviewerID, requestID, approve, req.Remark)
 	if err != nil {

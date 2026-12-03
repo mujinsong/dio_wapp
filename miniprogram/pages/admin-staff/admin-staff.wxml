@@ -5,12 +5,18 @@
       <view class="title">人员管理</view>
       <view class="subtitle">{{agencyName}}</view>
     </view>
-    <button class="refresh-button" loading="{{loading}}" bindtap="loadAdmin" aria-label="刷新">↻</button>
+    <button class="refresh-button" loading="{{loading}}" disabled="{{loading}}" bindtap="loadAdmin" aria-label="刷新"><text wx:if="{{!loading}}">↻</text></button>
   </view>
 
   <view wx:if="{{!hasAdminAgency}}" class="empty-panel">{{loading ? '正在加载管理员信息' : (error ? '加载失败，请刷新重试' : '当前账号没有管理员权限')}}</view>
 
   <view wx:else>
+    <view wx:if="{{adminAgencies.length > 1}}" class="agency-switcher">
+      <picker mode="selector" range="{{adminAgencies}}" range-key="agency_name" value="{{agencyIndex}}" bindchange="handleAgencyChange">
+        <view class="picker-value"><text>当前事务所：{{agencyName}}</text><text class="chevron">›</text></view>
+      </picker>
+    </view>
+
     <view class="section-heading">
       <view class="section-title">{{editingMemberId ? '编辑成员' : '添加成员'}}</view>
       <view class="section-note">按会员编号配置团队权限</view>
@@ -57,6 +63,15 @@
       <picker mode="selector" range="{{filterOptions}}" range-key="name" value="{{filterGroupIndex}}" bindchange="handleFilterChange">
         <view class="filter-picker">{{selectedFilterLabel}} <text>›</text></view>
       </picker>
+    </view>
+
+    <view class="member-filter-bar">
+      <input class="member-search-input" value="{{memberKeyword}}" placeholder="搜索姓名、编号、团体或备注" bindinput="handleMemberKeyword" />
+      <view class="status-chips">
+        <button class="status-chip {{memberStatusFilter === 'all' ? 'active' : ''}}" data-status="all" bindtap="handleMemberStatusFilter">全部</button>
+        <button class="status-chip {{memberStatusFilter === 'normal' ? 'active' : ''}}" data-status="normal" bindtap="handleMemberStatusFilter">在职</button>
+        <button class="status-chip {{memberStatusFilter === 'disabled' ? 'active' : ''}}" data-status="disabled" bindtap="handleMemberStatusFilter">已停用</button>
+      </view>
     </view>
 
     <view wx:if="{{!hasVisibleMembers}}" class="empty-panel small-empty">当前筛选下暂无成员</view>

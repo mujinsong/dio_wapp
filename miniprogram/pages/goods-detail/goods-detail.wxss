@@ -258,6 +258,8 @@ page {
 }
 
 .purchase-button {
+  width: 100%;
+  box-sizing: border-box;
   min-width: 0;
   padding: 0 16rpx;
   height: 82rpx;
@@ -343,6 +345,9 @@ page {
 
 .back-button,
 .retry-button {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   height: 76rpx;
   margin: 0;
   border-radius: 8rpx;

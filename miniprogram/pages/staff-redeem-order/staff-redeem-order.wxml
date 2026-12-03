@@ -4,7 +4,7 @@
       <view class="eyebrow">STAFF</view>
       <view class="title">兑换核销</view>
     </view>
-    <button class="scan-button" bindtap="scanCode">
+    <button class="scan-button" disabled="{{loading}}" bindtap="scanCode">
       <text class="scan-corner corner-a"></text>
       <text class="scan-corner corner-b"></text>
       <text class="scan-corner corner-c"></text>
@@ -17,11 +17,11 @@
       <view class="label">订单核销码</view>
       <view class="scan-row">
         <input class="input token-input" value="{{rawScanText}}" placeholder="扫码后自动填入" bindinput="handleTokenInput" />
-        <button class="small-button" bindtap="scanCode">扫码</button>
+        <button class="small-button" disabled="{{loading}}" bindtap="scanCode">扫码</button>
       </view>
     </view>
 
-    <button class="primary-button submit-button" loading="{{loading}}" bindtap="submit">
+    <button class="primary-button submit-button" loading="{{loading}}" disabled="{{loading}}" bindtap="submit">
       确认核销
     </button>
   </view>

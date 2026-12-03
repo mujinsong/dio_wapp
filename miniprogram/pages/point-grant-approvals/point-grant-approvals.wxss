@@ -224,3 +224,9 @@
   color: #b42318;
   font-size: 25rpx;
 }
+
+.self-hint {
+  margin-top: 16rpx;
+  color: #8a94a5;
+  font-size: 22rpx;
+}

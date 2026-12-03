@@ -68,6 +68,8 @@
 }
 
 .submit-button {
+  width: 100%;
+  box-sizing: border-box;
   height: 76rpx;
   margin-top: 16rpx;
   border-radius: 6rpx;
@@ -125,6 +127,9 @@
 }
 
 .status-filter-btn {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   height: 58rpx;
   margin: 0;
   padding: 0;

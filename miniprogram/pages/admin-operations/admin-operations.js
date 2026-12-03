@@ -114,17 +114,30 @@ Page({
 
   onLoad() {
     this.setData(defaultRange())
+    this._sessionSnapshot = session && typeof session.capture === 'function' ? session.capture() : null
     this.loadAdmin()
+  },
+
+  onShow() {
+    if (this._sessionSnapshot && session && typeof session.isCurrent === 'function' && !session.isCurrent(this._sessionSnapshot)) {
+      this._sessionSnapshot = session.capture()
+      this._loadVersion = (this._loadVersion || 0) + 1
+      this.setData({ items: [], agencyId: 0, agencies: [], agencyName: '', cursor: 0, hasMore: false, error: '' })
+      this.loadAdmin()
+    }
   },
 
   onUnload() {
     this._unloaded = true
+    this._adminVersion = (this._adminVersion || 0) + 1
     this._loadVersion = (this._loadVersion || 0) + 1
   },
 
   onPullDownRefresh() {
     const action = this.data.agencyId ? this.loadItems(true) : this.loadAdmin()
-    action.finally(() => wx.stopPullDownRefresh())
+    action.finally(() => {
+      if (typeof wx.stopPullDownRefresh === 'function') wx.stopPullDownRefresh()
+    })
   },
 
   onReachBottom() {
@@ -134,19 +147,26 @@ Page({
   },
 
   loadAdmin() {
+    const adminVersion = this._adminVersion = (this._adminVersion || 0) + 1
+    const snapshot = session && typeof session.capture === 'function' ? session.capture() : null
+    const previousAgencyId = this.data.agencyId
     this.setData({ loading: true, error: '' })
     return auth.me()
       .then(user => {
+        if (this._unloaded || adminVersion !== this._adminVersion || (snapshot && !session.isCurrent(snapshot))) return null
         const agencies = Array.isArray(user.admin_agencies) ? user.admin_agencies : []
-        const agency = agencies[0]
+        let agencyIndex = previousAgencyId ? agencies.findIndex(item => item.agency_id === previousAgencyId) : 0
+        if (agencyIndex < 0) agencyIndex = 0
+        const agency = agencies[agencyIndex]
         if (!agency) {
+          this.setData({ agencies: [], agencyId: 0, agencyName: '', items: [], cursor: 0, hasMore: false })
           throw new Error('当前账号没有管理员权限')
         }
         this.setData({
           agencies,
           agencyId: agency.agency_id,
           agencyName: agency.agency_name,
-          agencyIndex: 0,
+          agencyIndex,
           groups: [{ id: 0, name: '全部团体' }],
           groupIndex: 0,
           groupLabel: '全部团体'
@@ -154,8 +174,18 @@ Page({
         this.loadGroups(agency.agency_id)
         return this.loadItems(true)
       })
-      .catch(err => this.showError(err, '管理员权限加载失败'))
-      .finally(() => this.setData({ loading: false, loaded: true }))
+      .catch(err => {
+        if (this._unloaded || adminVersion !== this._adminVersion || (err && err.code === 'session_changed')) return
+        if (err && ['admin_forbidden', 'invalid_token', 'missing_token', 'user_disabled'].indexOf(err.code) >= 0) {
+          this.setData({ agencies: [], agencyId: 0, agencyName: '', items: [], cursor: 0, hasMore: false })
+        }
+        this.showError(err, '管理员权限加载失败')
+      })
+      .finally(() => {
+        if (!this._unloaded && adminVersion === this._adminVersion) {
+          this.setData({ loading: false, loaded: true })
+        }
+      })
   },
 
   loadGroups(agencyId) {

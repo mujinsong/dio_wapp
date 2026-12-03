@@ -215,7 +215,19 @@ func (s *AdminGoodsService) DeleteGroup(ctx context.Context, operatorID uint64, 
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&group, group.ID).Error; err != nil {
 			return err
 		}
-		return tx.Model(&group).Update("status", model.MemberStatusDisabled).Error
+		if err := tx.Model(&group).Update("status", model.MemberStatusDisabled).Error; err != nil {
+			return err
+		}
+		now := time.Now()
+		return tx.Model(&model.GoodsChangeRequest{}).
+			Where("agency_id = ? AND group_id = ? AND request_status = ?", group.AgencyID, group.ID, model.ApprovalStatusPending).
+			Updates(map[string]any{
+				"request_status": model.ApprovalStatusRejected,
+				"conflict_key":   nil,
+				"review_remark":  "所属团体已停用",
+				"reviewed_by":    operatorID,
+				"reviewed_at":    &now,
+			}).Error
 	})
 }
 
@@ -411,11 +423,12 @@ func (s *AdminGoodsService) UpdateGoods(ctx context.Context, operatorID uint64, 
 	if input.GroupID != goods.GroupID {
 		return GoodsDTO{}, xerr.New(400, "invalid_group", "goods cannot be moved to another group")
 	}
-	if err := s.validateInput(ctx, operatorID, input); err != nil {
+	status := normalizeGoodsStatus(input.Status)
+	requireActiveGroup := status == model.GoodsStatusOnSale
+	if err := s.validateInputWithGroupMode(ctx, operatorID, input, requireActiveGroup); err != nil {
 		return GoodsDTO{}, err
 	}
 
-	status := normalizeGoodsStatus(input.Status)
 	saleStartsAt := normalizeSaleStartsAt(status, input.SaleStartsAt)
 
 	var result GoodsDTO
@@ -427,7 +440,7 @@ func (s *AdminGoodsService) UpdateGoods(ctx context.Context, operatorID uint64, 
 		if !isAdmin {
 			return xerr.New(403, "admin_agency_forbidden", "admin no longer has permission for this agency")
 		}
-		if err := requireActiveGoodsGroupTx(tx, input.GroupID, input.AgencyID); err != nil {
+		if err := requireGoodsGroupTx(tx, input.GroupID, input.AgencyID, requireActiveGroup); err != nil {
 			return err
 		}
 		var locked model.Goods
@@ -506,7 +519,19 @@ func (s *AdminGoodsService) DeleteGoods(ctx context.Context, operatorID uint64, 
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&goods, goods.ID).Error; err != nil {
 			return err
 		}
-		return tx.Model(&goods).Update("status", model.GoodsStatusDeleted).Error
+		if err := tx.Model(&goods).Update("status", model.GoodsStatusDeleted).Error; err != nil {
+			return err
+		}
+		now := time.Now()
+		return tx.Model(&model.GoodsChangeRequest{}).
+			Where("goods_id = ? AND request_status = ?", goods.ID, model.ApprovalStatusPending).
+			Updates(map[string]any{
+				"request_status": model.ApprovalStatusRejected,
+				"conflict_key":   nil,
+				"review_remark":  "商品已被管理员删除",
+				"reviewed_by":    operatorID,
+				"reviewed_at":    &now,
+			}).Error
 	})
 }
 
@@ -559,28 +584,43 @@ func loadGoodsDTO(ctx context.Context, db *gorm.DB, goods model.Goods) (GoodsDTO
 	}, nil
 }
 
-func requireActiveGoodsGroupTx(tx *gorm.DB, groupID uint64, agencyID uint64) error {
+func requireGoodsGroupTx(tx *gorm.DB, groupID uint64, agencyID uint64, requireActive bool) error {
 	var group model.IdolGroup
-	err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
-		Where("id = ? AND agency_id = ? AND status = ?", groupID, agencyID, model.MemberStatusNormal).
-		First(&group).Error
+	query := tx.Clauses(clause.Locking{Strength: "SHARE"}).
+		Where("id = ? AND agency_id = ?", groupID, agencyID)
+	if requireActive {
+		query = query.Where("status = ?", model.MemberStatusNormal)
+	}
+	err := query.First(&group).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return xerr.New(400, "group_not_found", "group not found in agency")
 	}
 	return err
 }
 
+func requireActiveGoodsGroupTx(tx *gorm.DB, groupID uint64, agencyID uint64) error {
+	return requireGoodsGroupTx(tx, groupID, agencyID, true)
+}
+
 func (s *AdminGoodsService) validateInput(ctx context.Context, operatorID uint64, input AdminGoodsInput) error {
+	return s.validateInputWithGroupMode(ctx, operatorID, input, true)
+}
+
+func (s *AdminGoodsService) validateInputWithGroupMode(ctx context.Context, operatorID uint64, input AdminGoodsInput, requireActiveGroup bool) error {
 	if input.AgencyID == 0 || input.GroupID == 0 {
 		return xerr.New(400, "invalid_group", "agency_id and group_id are required")
 	}
 	if err := s.requireAdminAgency(ctx, operatorID, input.AgencyID); err != nil {
 		return err
 	}
-	if strings.TrimSpace(input.Name) == "" || utf8.RuneCountInString(strings.TrimSpace(input.Name)) > 128 {
+	name := strings.TrimSpace(input.Name)
+	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 128 {
 		return xerr.New(400, "invalid_name", "goods name is required and must not exceed 128 characters")
 	}
-	if utf8.RuneCountInString(strings.TrimSpace(input.Description)) > 512 || utf8.RuneCountInString(strings.TrimSpace(input.ImageURL)) > 512 {
+	description := strings.TrimSpace(input.Description)
+	imageURL := strings.TrimSpace(input.ImageURL)
+	if !utf8.ValidString(description) || !utf8.ValidString(imageURL) ||
+		utf8.RuneCountInString(description) > 512 || utf8.RuneCountInString(imageURL) > 512 {
 		return xerr.New(400, "invalid_goods_text", "goods description or image URL is too long")
 	}
 	if !validGoodsImageURL(input.ImageURL) {
@@ -605,9 +645,12 @@ func (s *AdminGoodsService) validateInput(ctx context.Context, operatorID uint64
 	}
 
 	var count int64
-	err := s.db.WithContext(ctx).Model(&model.IdolGroup{}).
-		Where("id = ? AND agency_id = ? AND status = ?", input.GroupID, input.AgencyID, model.MemberStatusNormal).
-		Count(&count).Error
+	query := s.db.WithContext(ctx).Model(&model.IdolGroup{}).
+		Where("id = ? AND agency_id = ?", input.GroupID, input.AgencyID)
+	if requireActiveGroup {
+		query = query.Where("status = ?", model.MemberStatusNormal)
+	}
+	err := query.Count(&count).Error
 	if err != nil {
 		return err
 	}

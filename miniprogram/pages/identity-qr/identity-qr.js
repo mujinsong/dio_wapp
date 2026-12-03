@@ -1,4 +1,9 @@
 const points = require('../../utils/points')
+const session = require('../../utils/session')
+
+function canUseUserFileSystem() {
+  return typeof wx.getFileSystemManager === 'function' && Boolean(wx.env && wx.env.USER_DATA_PATH)
+}
 
 Page({
   data: {
@@ -36,6 +41,7 @@ Page({
       return
     }
     const version = this._qrVersion = (this._qrVersion || 0) + 1
+    const snapshot = session && typeof session.capture === 'function' ? session.capture() : null
     const previousImage = this.data.qrImage
     this.clearExpiryTimer()
     this.setData({
@@ -50,11 +56,13 @@ Page({
     points.createIdentityQRCode()
       .then(qr => {
         if (this._unloaded || version !== this._qrVersion) return
-        this.renderQRCode(qr, version)
+        if (snapshot && !session.isCurrent(snapshot)) return
         this.startExpiryTimer(qr && qr.expires_at)
+        return this.renderQRCode(qr, version, snapshot)
       })
       .catch(err => {
         if (this._unloaded || version !== this._qrVersion || err.code === 'session_changed') return
+        if (snapshot && !session.isCurrent(snapshot)) return
         const message = err.message || '二维码生成失败'
         this.setData({ error: message })
         wx.showToast({ title: message, icon: 'none' })
@@ -66,34 +74,40 @@ Page({
       })
   },
 
-  renderQRCode(qr, version) {
-    if (!qr || !qr.qr_image || qr.qr_image.indexOf('base64,') < 0) {
+  renderQRCode(qr, version, snapshot) {
+    if (!qr || !qr.qr_image || qr.qr_image.indexOf('base64,') < 0 || !canUseUserFileSystem()) {
       this.setData({ qr, qrImage: qr && qr.qr_image ? qr.qr_image : '' })
-      return
+      return Promise.resolve()
     }
 
     const base64Data = qr.qr_image.split('base64,')[1]
     const filePath = `${wx.env.USER_DATA_PATH}/identity-qr-${Date.now()}.png`
-    wx.getFileSystemManager().writeFile({
-      filePath,
-      data: base64Data,
-      encoding: 'base64',
-      success: () => {
-        if (this._unloaded || version !== this._qrVersion) {
-          this.removeQRCodeFile(filePath)
-          return
+    return new Promise(resolve => {
+      wx.getFileSystemManager().writeFile({
+        filePath,
+        data: base64Data,
+        encoding: 'base64',
+        success: () => {
+          if (this._unloaded || version !== this._qrVersion || (snapshot && !session.isCurrent(snapshot))) {
+            this.removeQRCodeFile(filePath)
+            resolve()
+            return
+          }
+          const previousImage = this.data.qrImage
+          this.setData({
+            qr: Object.assign({}, qr, { qr_image_path: filePath }),
+            qrImage: filePath
+          })
+          this.removeQRCodeFile(previousImage)
+          resolve()
+        },
+        fail: () => {
+          if (!this._unloaded && version === this._qrVersion && (!snapshot || session.isCurrent(snapshot))) {
+            this.setData({ qr, qrImage: qr.qr_image })
+          }
+          resolve()
         }
-        const previousImage = this.data.qrImage
-        this.setData({
-          qr: Object.assign({}, qr, { qr_image_path: filePath }),
-          qrImage: filePath
-        })
-        this.removeQRCodeFile(previousImage)
-      },
-      fail: () => {
-        if (this._unloaded || version !== this._qrVersion) return
-        this.setData({ qr, qrImage: qr.qr_image })
-      }
+      })
     })
   },
 
@@ -134,7 +148,7 @@ Page({
   },
 
   removeQRCodeFile(filePath) {
-    if (!filePath || filePath.indexOf(wx.env.USER_DATA_PATH) !== 0) {
+    if (!canUseUserFileSystem() || !filePath || filePath.indexOf(wx.env.USER_DATA_PATH) !== 0) {
       return
     }
     wx.getFileSystemManager().unlink({

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"dio_wapp/server/internal/model"
 	"dio_wapp/server/internal/xerr"
@@ -257,7 +259,7 @@ func (s *ShopService) ListGoods(ctx context.Context, userID uint64, groupID uint
 	limitStartedByGoods := make(map[uint64]*time.Time)
 	limitedGoodsIDs := make([]uint64, 0)
 	for _, row := range rows {
-		if row.PurchaseLimitPerUser > 0 {
+		if limitActive, _ := purchaseLimitWindow(row.PurchaseLimitPerUser, row.PurchaseLimitHours, row.PurchaseLimitStartedAt, now); limitActive {
 			limitedGoodsIDs = append(limitedGoodsIDs, row.ID)
 			limitStartedByGoods[row.ID] = row.PurchaseLimitStartedAt
 		}
@@ -614,6 +616,10 @@ func (s *ShopService) CreateRedeemQRCode(ctx context.Context, userID uint64, ord
 		return tx.Model(&order).Update("redeem_token_hash", tokenHash(token)).Error
 	})
 	if err != nil {
+		var appErr *xerr.Error
+		if errors.As(err, &appErr) && appErr.Code == "order_expired" {
+			_, _ = s.expirePendingOrder(ctx, orderID, time.Now())
+		}
 		return RedeemQRCodeDTO{}, err
 	}
 
@@ -634,10 +640,22 @@ func (s *ShopService) CreateRedeemQRCode(ctx context.Context, userID uint64, ord
 	}, nil
 }
 
+func validRedeemTokenFormat(token string) bool {
+	if token == "" || len(token) > 128 || !utf8.ValidString(token) {
+		return false
+	}
+	for _, r := range token {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *ShopService) RedeemOrderByStaff(ctx context.Context, staffID uint64, redeemToken string, requestID string) (RedeemOrderResult, error) {
 	redeemToken = strings.TrimSpace(strings.TrimPrefix(redeemToken, RedeemQRPrefix))
-	if redeemToken == "" {
-		return RedeemOrderResult{}, xerr.New(400, "invalid_redeem_token", "redeem token is required")
+	if !validRedeemTokenFormat(redeemToken) {
+		return RedeemOrderResult{}, xerr.New(400, "invalid_redeem_token", "redeem token is invalid")
 	}
 	requestID, err := validateRequestID(requestID)
 	if err != nil {
@@ -649,6 +667,7 @@ func (s *ShopService) RedeemOrderByStaff(ctx context.Context, staffID uint64, re
 	}
 
 	var result RedeemOrderResult
+	var expiredOrderID uint64
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		idempotency, err := createIdempotencyRecord(tx, staffID, idempotencyRedeem, requestID, requestHash)
 		if err != nil {
@@ -678,6 +697,7 @@ func (s *ShopService) RedeemOrderByStaff(ctx context.Context, staffID uint64, re
 			return xerr.New(400, "order_not_pending", "only pending orders can be redeemed")
 		}
 		if orderPastRedeemDeadline(order, time.Now()) {
+			expiredOrderID = order.ID
 			return xerr.New(410, "order_expired", "exchange order has expired")
 		}
 
@@ -701,6 +721,9 @@ func (s *ShopService) RedeemOrderByStaff(ctx context.Context, staffID uint64, re
 		return saveIdempotentResult(tx, &idempotency, result)
 	})
 	if err != nil {
+		if expiredOrderID > 0 {
+			_, _ = s.expirePendingOrder(ctx, expiredOrderID, time.Now())
+		}
 		if existing, found, loadErr := loadIdempotentResult[RedeemOrderResult](ctx, s.db, staffID, idempotencyRedeem, requestID, requestHash); found || loadErr != nil {
 			return existing, loadErr
 		}

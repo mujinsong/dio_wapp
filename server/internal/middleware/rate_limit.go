@@ -2,7 +2,9 @@ package middleware
 
 import (
 	"context"
+	"net/netip"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -56,13 +58,24 @@ func NewDistributedFixedWindowLimiter(limit int, window time.Duration, maxEntrie
 	return limiter
 }
 
+func normalizeRateIPKey(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "unknown"
+	}
+	addr, err := netip.ParseAddr(trimmed)
+	if err != nil {
+		return trimmed
+	}
+	if addr.Is4In6() || addr.Is4() {
+		return addr.Unmap().String()
+	}
+	return netip.PrefixFrom(addr, 64).Masked().String()
+}
+
 func (l *FixedWindowLimiter) ByIP() app.HandlerFunc {
 	return l.middleware(func(c *app.RequestContext) string {
-		key := c.ClientIP()
-		if key == "" {
-			return "unknown"
-		}
-		return key
+		return normalizeRateIPKey(c.ClientIP())
 	})
 }
 
@@ -71,11 +84,7 @@ func (l *FixedWindowLimiter) ByUser() app.HandlerFunc {
 		if userID, ok := CurrentUserID(c); ok {
 			return strconv.FormatUint(userID, 10)
 		}
-		key := c.ClientIP()
-		if key == "" {
-			return "unknown"
-		}
-		return "ip:" + key
+		return "ip:" + normalizeRateIPKey(c.ClientIP())
 	})
 }
 
@@ -121,7 +130,19 @@ func (l *FixedWindowLimiter) allow(key string, now time.Time) bool {
 			}
 		}
 		if len(l.entries) >= l.maxEntries {
-			return false
+			var oldestKey string
+			var oldestExpiresAt time.Time
+			hasOldest := false
+			for entryKey, entry := range l.entries {
+				if !hasOldest || entry.ExpiresAt.Before(oldestExpiresAt) {
+					oldestKey = entryKey
+					oldestExpiresAt = entry.ExpiresAt
+					hasOldest = true
+				}
+			}
+			if hasOldest {
+				delete(l.entries, oldestKey)
+			}
 		}
 	}
 	l.entries[key] = rateWindow{Count: 1, ExpiresAt: now.Add(l.window)}

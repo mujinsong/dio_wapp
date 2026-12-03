@@ -43,14 +43,16 @@
 .goods-name { min-width: 0; max-width: 100%; color: #172033; font-size: 27rpx; font-weight: 900; line-height: 1.35; overflow-wrap: anywhere; }
 .goods-status { flex: 0 0 auto; border-radius: 6rpx; background: #eefaf8; padding: 5rpx 9rpx; color: #207f79; font-size: 19rpx; font-weight: 800; }
 .goods-meta { margin-top: 8rpx; color: #7a8495; font-size: 22rpx; line-height: 1.45; overflow-wrap: anywhere; }
-.request-meta { overflow: hidden; margin-top: 8rpx; color: #7a8495; font-size: 22rpx; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.request-meta { margin-top: 8rpx; color: #7a8495; font-size: 22rpx; line-height: 1.45; overflow-wrap: anywhere; }
+.request-detail { margin-top: 10rpx; border-radius: 6rpx; background: #f5f7fb; padding: 10rpx 14rpx; color: #172033; font-size: 22rpx; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
+.request-desc { margin-top: 8rpx; color: #475467; font-size: 22rpx; line-height: 1.45; overflow-wrap: anywhere; }
 .row-actions { display: grid; grid-column: 1 / -1; width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12rpx; overflow: hidden; }
 .row-button { box-sizing: border-box; display: flex; width: 100%; min-width: 0; height: 64rpx; align-items: center; justify-content: center; overflow: hidden; border-radius: 8rpx; padding: 0 10rpx; font-size: 23rpx; font-weight: 800; line-height: 1; text-align: center; white-space: nowrap; }
 .edit-button { background: #172033; color: #fff; }
 .delete-button { background: #fef3f2; color: #c04736; }
 .request-list { overflow: hidden; }
 .request-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10rpx; margin-bottom: 16rpx; }
-.req-tab { display: flex; align-items: center; justify-content: center; gap: 6rpx; height: 64rpx; margin: 0; padding: 0 8rpx; border: 1rpx solid #dfe4ec; border-radius: 8rpx; background: #fff; color: #667085; font-size: 22rpx; font-weight: 800; line-height: 1; }
+.req-tab { width: 100%; min-width: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 6rpx; height: 64rpx; margin: 0; padding: 0 8rpx; border: 1rpx solid #dfe4ec; border-radius: 8rpx; background: #fff; color: #667085; font-size: 22rpx; font-weight: 800; line-height: 1; }
 .req-tab::after { border: 0; }
 .req-tab.active { border-color: #172033; background: #172033; color: #fff; }
 .req-tab-count { font-size: 20rpx; opacity: .8; }

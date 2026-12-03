@@ -5,6 +5,9 @@
     </view>
     <view class="profile-name">{{user.nickname_display}}</view>
     <view class="profile-subtitle">会员账户</view>
+    <view wx:if="{{user.role_badges.length}}" class="role-badges">
+      <text wx:for="{{user.role_badges}}" wx:key="*this" class="role-badge">{{item}}</text>
+    </view>
     <view class="point-strip">
       <text class="point-label">当前积分</text>
       <text class="point-value">{{user.points_balance_display}}</text>
@@ -12,13 +15,24 @@
   </view>
 
   <view class="info-list">
-    <view class="row">
+    <view class="row" bindtap="copyMemberNo">
       <text class="key">用户编号</text>
-      <text class="value">NO. {{user.member_no}}</text>
+      <text class="value value-copy">NO. {{user.member_no}}{{user.member_no !== '-' ? ' · 复制' : ''}}</text>
     </view>
     <view class="row">
       <text class="key">账户状态</text>
       <text class="value">{{user.status_text}}</text>
     </view>
+    <view wx:if="{{user.staff_groups_text}}" class="row">
+      <text class="key">所属团体</text>
+      <text class="value">{{user.staff_groups_text}}</text>
+    </view>
+    <view wx:if="{{user.admin_agencies_text}}" class="row">
+      <text class="key">管理事务所</text>
+      <text class="value">{{user.admin_agencies_text}}</text>
+    </view>
   </view>
+
+  <button class="secondary-button refresh-profile-button" loading="{{loading}}" disabled="{{loading}}" bindtap="loadProfile">刷新资料</button>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
 </view>

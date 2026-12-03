@@ -5,7 +5,7 @@
       <view class="title">{{workspaceTitle}}</view>
       <view class="subtitle">{{workspaceSubtitle}}</view>
     </view>
-    <button class="refresh-button" loading="{{loading}}" bindtap="loadIdentity" aria-label="刷新">↻</button>
+    <button class="refresh-button" loading="{{loading}}" disabled="{{loading}}" bindtap="loadIdentity" aria-label="刷新"><text wx:if="{{!loading}}">↻</text></button>
   </view>
 
   <view wx:if="{{!hasStaffGroups}}" class="empty-panel">{{loading ? '正在加载团队信息' : (error ? '加载失败，请刷新重试' : '当前账号没有工作人员团体权限')}}</view>
@@ -137,6 +137,8 @@
           <text class="{{item.request_status_class}}">{{item.request_status_text}}</text>
         </view>
         <view class="request-meta">{{item.action_text}} · {{item.group_name}} · {{item.submitter_text}}{{item.reviewer_text ? ' · ' + item.reviewer_text : ''}} · {{item.schedule_text}} · #{{item.id}}</view>
+        <view class="request-detail">{{item.detail_summary}}</view>
+        <view wx:if="{{item.description_text}}" class="request-desc">说明：{{item.description_text}}</view>
         <view class="review-text">{{item.review_text}}</view>
         <view wx:if="{{item.can_review}}" class="review-actions">
           <view class="review-button reject-review" data-id="{{item.id}}" bindtap="rejectRequest">驳回</view>

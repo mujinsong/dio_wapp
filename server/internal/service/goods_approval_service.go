@@ -450,11 +450,11 @@ func (s *GoodsApprovalService) applyRequest(tx *gorm.DB, request *model.GoodsCha
 	if goods.AgencyID != request.AgencyID || goods.GroupID != request.GroupID || goods.Status == model.GoodsStatusDeleted {
 		return xerr.New(409, "goods_changed", "goods changed after request was submitted")
 	}
-	if goodsSnapshotHash(goods) != request.BaseGoodsHash {
-		return xerr.New(409, "goods_changed", "goods changed after request was submitted")
-	}
 	if request.Action == model.GoodsChangeActionDelete {
 		return tx.Model(&goods).Update("status", model.GoodsStatusDeleted).Error
+	}
+	if goodsSnapshotHash(goods) != request.BaseGoodsHash {
+		return xerr.New(409, "goods_changed", "goods changed after request was submitted")
 	}
 	if request.Action != model.GoodsChangeActionUpdate {
 		return xerr.New(400, "invalid_action", "goods request action is invalid")
@@ -727,10 +727,11 @@ func copyGoodsToRequest(request *model.GoodsChangeRequest, goods model.Goods) {
 }
 
 func validateRequestedGoods(request model.GoodsChangeRequest) error {
-	if request.Name == "" || utf8.RuneCountInString(request.Name) > 128 {
+	if request.Name == "" || !utf8.ValidString(request.Name) || utf8.RuneCountInString(request.Name) > 128 {
 		return xerr.New(400, "invalid_name", "goods name is required and must not exceed 128 characters")
 	}
-	if utf8.RuneCountInString(request.Description) > 512 || utf8.RuneCountInString(request.ImageURL) > 512 {
+	if !utf8.ValidString(request.Description) || !utf8.ValidString(request.ImageURL) ||
+		utf8.RuneCountInString(request.Description) > 512 || utf8.RuneCountInString(request.ImageURL) > 512 {
 		return xerr.New(400, "invalid_goods_text", "goods description or image URL is too long")
 	}
 	if !validGoodsImageURL(request.ImageURL) {

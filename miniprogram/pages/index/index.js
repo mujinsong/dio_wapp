@@ -23,7 +23,7 @@ function presentUser(user) {
     is_staff: Array.isArray(user.roles) && user.roles.indexOf('staff') >= 0,
     is_team_leader: Array.isArray(user.roles) && user.roles.indexOf('team_leader') >= 0,
     is_admin: Array.isArray(user.roles) && user.roles.indexOf('admin') >= 0,
-    status_text: user.status === 'normal' ? '正常' : (user.status || '-')
+    status_text: user.status === 'normal' ? '正常' : (user.status === 'disabled' ? '已停用' : (user.status || '-'))
   })
 }
 
@@ -46,7 +46,15 @@ Page({
   },
 
   onShow() {
-    if (wx.getStorageSync('token') && !this.data.loading) {
+    const token = typeof wx.getStorageSync === 'function' ? wx.getStorageSync('token') : ''
+    if (!token) {
+      if (this.data.user) {
+        this._authVersion = (this._authVersion || 0) + 1
+        this.setData({ user: null, error: '', loading: false })
+      }
+      return
+    }
+    if (!this.data.loading) {
       this.handleRefresh()
     }
   },
@@ -89,6 +97,7 @@ Page({
   },
 
   handleRefresh() {
+    if (this.data.loading) return Promise.resolve()
     const version = this._authVersion = (this._authVersion || 0) + 1
     this.setData({ loading: true, error: '' })
     return auth.me()

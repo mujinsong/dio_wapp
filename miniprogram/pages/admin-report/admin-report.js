@@ -107,7 +107,11 @@ Page({
       for (let batch = 0; batch < 3 && !state.done; batch++) {
         const page = await adminReport.reconcile(agencyId, kinds[state.kindIndex], state.cursor)
         if (!current()) return
-        const issues = (page.issues || []).map(item => Object.assign({}, item, { label: names[item.kind], severityText: item.severity === 'warning' ? '待核对' : '异常' }))
+        const issues = (page.issues || []).map((item, idx) => Object.assign({}, item, {
+          issue_key: `${item.kind || 'issue'}:${item.id || 0}:${item.code || ''}:${state.issues.length + idx}`,
+          label: names[item.kind],
+          severityText: item.severity === 'warning' ? '待核对' : '异常'
+        }))
         const nextKind = page.has_more ? state.kindIndex : state.kindIndex + 1
         state = Object.assign({}, state, {
           kindIndex: nextKind, cursor: page.has_more ? page.next_cursor : 0,
@@ -136,6 +140,7 @@ Page({
 
   loadAdmin() {
     if (this._unloaded) return Promise.resolve()
+    const previousAgencyId = this.data.agencyId
     this.clearSensitiveData()
     const version = this._adminVersion
     const snapshot = session.capture()
@@ -145,10 +150,14 @@ Page({
       .then(user => {
         if (!current()) return
         const agencies = Array.isArray(user.admin_agencies) ? user.admin_agencies : []
-        const agency = agencies[0]
+        const preservedIndex = previousAgencyId
+          ? agencies.findIndex(item => item.agency_id === previousAgencyId)
+          : -1
+        const agencyIndex = preservedIndex >= 0 ? preservedIndex : 0
+        const agency = agencies[agencyIndex]
         this.setData({
           agencies,
-          agencyIndex: 0,
+          agencyIndex,
           agencyId: agency ? agency.agency_id : 0,
           agencyName: agency ? agency.agency_name : ''
         })

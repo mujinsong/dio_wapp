@@ -4,7 +4,7 @@
       <view class="eyebrow">STAFF</view>
       <view class="title">现场加积分</view>
     </view>
-    <button class="scan-button" bindtap="scanCode">
+    <button class="scan-button" disabled="{{loading}}" bindtap="scanCode">
       <text class="scan-corner corner-a"></text>
       <text class="scan-corner corner-b"></text>
       <text class="scan-corner corner-c"></text>
@@ -13,7 +13,7 @@
   </view>
 
   <view wx:if="{{!hasStaffGroups}}" class="empty-panel">
-    当前账号没有员工团体权限
+    {{initialLoading ? '正在加载员工信息' : (error ? '加载失败，下拉重试' : '当前账号没有员工团体权限')}}
   </view>
 
   <view wx:else class="form-panel">
@@ -31,7 +31,7 @@
       <view class="label">用户二维码</view>
       <view class="scan-row">
         <input class="input token-input" value="{{rawScanText}}" maxlength="128" placeholder="扫码后自动填入" bindinput="handleTokenInput" />
-        <button class="small-button" bindtap="scanCode">扫码</button>
+        <button class="small-button" disabled="{{loading}}" bindtap="scanCode">扫码</button>
       </view>
     </view>
 
@@ -92,7 +92,7 @@
       <textarea class="textarea" value="{{remark}}" maxlength="400" placeholder="{{pointMode === 'quick' ? '可选，购券金额和张数会自动记录' : '例如 7月现场消费 / 入场奖励'}}" bindinput="handleRemarkInput"></textarea>
     </view>
 
-    <button class="primary-button submit-button" loading="{{loading}}" bindtap="submit">
+    <button class="primary-button submit-button" loading="{{loading}}" disabled="{{loading}}" bindtap="submit">
       确认加积分
     </button>
   </view>

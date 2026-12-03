@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"net"
 	"time"
 
 	"dio_wapp/server/internal/config"
@@ -21,6 +22,25 @@ type readyPinger interface {
 	Ping(context.Context) error
 }
 
+func trustedProxyCIDRs() []*net.IPNet {
+	raw := []string{
+		"127.0.0.0/8",
+		"::1/128",
+		"10.0.0.0/8",
+		"172.16.0.0/12",
+		"192.168.0.0/16",
+		"fc00::/7",
+	}
+	cidrs := make([]*net.IPNet, 0, len(raw))
+	for _, item := range raw {
+		_, parsed, err := net.ParseCIDR(item)
+		if err == nil && parsed != nil {
+			cidrs = append(cidrs, parsed)
+		}
+	}
+	return cidrs
+}
+
 func New(cfg config.Config, gormDB *gorm.DB, authHandler *handler.AuthHandler, pointsHandler *handler.PointsHandler, shopHandler *handler.ShopHandler, adminGoodsHandler *handler.AdminGoodsHandler, adminStaffHandler *handler.AdminStaffHandler, goodsApprovalHandler *handler.GoodsApprovalHandler, adminReportHandler *handler.AdminReportHandler, staffWorkbenchHandler *handler.StaffWorkbenchHandler, adminOperationsHandler *handler.AdminOperationsHandler, jwtManager *service.JWTManager, authService *service.AuthService, rateStore middleware.DistributedRateStore) *server.Hertz {
 	h := server.New(
 		server.WithHostPorts(cfg.HTTPAddr),
@@ -31,6 +51,10 @@ func New(cfg config.Config, gormDB *gorm.DB, authHandler *handler.AuthHandler, p
 		server.WithMaxRequestBodySize(64<<10),
 		server.WithMaxHeaderBytes(16<<10),
 	)
+	h.SetClientIPFunc(app.ClientIPWithOption(app.ClientIPOptions{
+		RemoteIPHeaders: []string{"X-Real-IP", "X-Forwarded-For"},
+		TrustedCIDRs:    trustedProxyCIDRs(),
+	}))
 	h.Use(
 		middleware.RequestObservability(nil),
 		recovery.Recovery(recovery.WithRecoveryHandler(middleware.PanicRecoveryHandler(nil))),
@@ -77,7 +101,7 @@ func New(cfg config.Config, gormDB *gorm.DB, authHandler *handler.AuthHandler, p
 	v1 := h.Group("/api/v1")
 	v1.POST("/auth/wechat-login", loginLimiter.ByIP(), authHandler.WechatLogin)
 
-	authenticated := v1.Group("", middleware.Auth(jwtManager, authService), apiLimiter.ByUser())
+	authenticated := v1.Group("", middleware.ParseJWT(jwtManager), apiLimiter.ByUser(), middleware.RequireActiveUser(authService))
 	authenticated.GET("/auth/me", authHandler.Me)
 	authenticated.POST("/users/me/identity-qrcode", qrLimiter.ByUser(), pointsHandler.CreateIdentityQRCode)
 	authenticated.GET("/users/me/point-ledgers", pointsHandler.ListMyLedgers)

@@ -2,14 +2,20 @@ package migration
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"dio_wapp/server/internal/model"
 
+	driver "github.com/go-sql-driver/mysql"
+	"gorm.io/driver/mysql"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 func TestCompactionMigrationPreservesExistingResponses(t *testing.T) {
@@ -71,7 +77,7 @@ func TestRunAppliesInitialSchemaOnce(t *testing.T) {
 	if err := database.Find(&records).Error; err != nil {
 		t.Fatalf("list migration records: %v", err)
 	}
-	if len(records) != 7 || records[0].Version != 1 || records[0].Name != "initial_schema" || records[1].Version != 2 || records[1].Name != "query_indexes" || records[2].Version != 3 || records[2].Name != "backfill_agency_point_accounts" || records[3].Version != 4 || records[3].Name != "maintenance_indexes" || records[4].Version != 5 || records[4].Name != "idempotency_compaction" || records[5].Name != "exchange_recovery_reference" || records[6].Version != 7 || records[6].Name != "reconciliation_indexes" {
+	if len(records) != 8 || records[0].Version != 1 || records[0].Name != "initial_schema" || records[1].Version != 2 || records[1].Name != "query_indexes" || records[2].Version != 3 || records[2].Name != "backfill_agency_point_accounts" || records[3].Version != 4 || records[3].Name != "maintenance_indexes" || records[4].Version != 5 || records[4].Name != "idempotency_compaction" || records[5].Name != "exchange_recovery_reference" || records[6].Version != 7 || records[6].Name != "reconciliation_indexes" || records[7].Version != 8 || records[7].Name != "operations_report_indexes" {
 		t.Fatalf("unexpected migration records: %+v", records)
 	}
 
@@ -92,6 +98,9 @@ func TestRunAppliesInitialSchemaOnce(t *testing.T) {
 		{&model.IdempotencyRecord{}, "idx_idempotency_compaction"},
 		{&model.PointLedger{}, "idx_point_reference_type"},
 		{&model.StockMovement{}, "idx_stock_reference_type"},
+		{&model.ExchangeOrder{}, "idx_exchange_agency_created"},
+		{&model.PointGrantRequest{}, "idx_point_grant_agency_created"},
+		{&model.PointCorrectionRequest{}, "idx_point_correction_grant_status"},
 	} {
 		if !database.Migrator().HasIndex(check.model, check.name) {
 			t.Errorf("expected index %s", check.name)
@@ -242,5 +251,77 @@ func TestValidatePlanRejectsDuplicateOrIncompleteMigrations(t *testing.T) {
 	}
 	if err := validatePlan([]migration{{version: 1, name: "", apply: apply}}); err == nil {
 		t.Fatal("expected unnamed migration to fail")
+	}
+}
+
+func TestMySQLMigrationRunIdempotent(t *testing.T) {
+	dsn := os.Getenv("TEST_MYSQL_DSN")
+	if dsn == "" {
+		t.Skip("set TEST_MYSQL_DSN to run isolated MySQL migration tests")
+	}
+	cfg, err := driver.ParseDSN(dsn)
+	if err != nil {
+		t.Fatalf("parse TEST_MYSQL_DSN: %v", err)
+	}
+	cfg.DBName = ""
+	cfg.ParseTime = true
+	cfg.Timeout = 5 * time.Second
+	cfg.ReadTimeout = 15 * time.Second
+	cfg.WriteTimeout = 15 * time.Second
+	admin, err := gorm.Open(mysql.Open(cfg.FormatDSN()), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatalf("connect test mysql: %v", err)
+	}
+	adminSQL, err := admin.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = adminSQL.Close() })
+
+	var suffix [12]byte
+	if _, err := rand.Read(suffix[:]); err != nil {
+		t.Fatal(err)
+	}
+	name := "dio_mig_" + hex.EncodeToString(suffix[:])
+	if err := admin.Exec("CREATE DATABASE `" + name + "` CHARACTER SET utf8mb4").Error; err != nil {
+		t.Fatalf("create test db: %v", err)
+	}
+	t.Cleanup(func() { _ = admin.Exec("DROP DATABASE IF EXISTS `" + name + "`") })
+
+	cfg.DBName = name
+	db, err := gorm.Open(mysql.Open(cfg.FormatDSN()), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatalf("open test db: %v", err)
+	}
+	dbSQL, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = dbSQL.Close() })
+
+	if err := Run(context.Background(), db); err != nil {
+		t.Fatalf("first mysql migration run: %v", err)
+	}
+	if err := Run(context.Background(), db); err != nil {
+		t.Fatalf("second mysql migration run: %v", err)
+	}
+	var count int64
+	if err := db.Model(&SchemaMigration{}).Count(&count).Error; err != nil {
+		t.Fatalf("count schema migrations: %v", err)
+	}
+	if count != 8 {
+		t.Fatalf("expected 8 applied migrations, got %d", count)
+	}
+	for _, check := range []struct {
+		model any
+		name  string
+	}{
+		{&model.ExchangeOrder{}, "idx_exchange_agency_created"},
+		{&model.PointGrantRequest{}, "idx_point_grant_agency_created"},
+		{&model.PointCorrectionRequest{}, "idx_point_correction_grant_status"},
+	} {
+		if !db.Migrator().HasIndex(check.model, check.name) {
+			t.Errorf("expected mysql index %s", check.name)
+		}
 	}
 }

@@ -98,3 +98,24 @@ func TestRequestObservabilityLogsUserIDAndPanicRecoveryReturnsJSON(t *testing.T)
 		t.Fatalf("expected user_id and panic log, got %q", logged)
 	}
 }
+
+func TestRequestObservabilityLogsDirectResponseErrorCode(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	requestContext := app.NewContext(0)
+	requestContext.Request.Header.Set(requestIDHeader, "direct-err-1234")
+	requestContext.Request.Header.SetMethod("POST")
+	requestContext.Request.SetRequestURI("/api/v1/rate")
+	requestContext.SetHandlers([]app.HandlerFunc{
+		RequestObservability(logger),
+		func(_ context.Context, c *app.RequestContext) {
+			response.Error(c, consts.StatusTooManyRequests, "rate_limited", "too many requests")
+		},
+	})
+	requestContext.Next(context.Background())
+
+	logged := buf.String()
+	if !strings.Contains(logged, "error_code=rate_limited") {
+		t.Fatalf("expected error_code=rate_limited in log, got %q", logged)
+	}
+}

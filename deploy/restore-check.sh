@@ -65,16 +65,16 @@ gzip -dc "$backup_file" | compose exec -T -e RESTORE_DATABASE="$restore_database
   'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$RESTORE_DATABASE"'
 
 table_count=$(compose exec -T -e RESTORE_DATABASE="$restore_database" mysql sh -c \
-  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --batch --skip-column-names "$RESTORE_DATABASE" -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('\''schema_migrations'\'', '\''users'\'', '\''agency_point_accounts'\'', '\''point_ledgers'\'', '\''point_grant_requests'\'', '\''point_correction_requests'\'', '\''goods'\'', '\''exchange_orders'\'', '\''stock_movements'\'', '\''idempotency_records'\'')"')
-if [ "$table_count" -ne 10 ]; then
-  echo "restore check failed: one or more core tables are missing ($table_count/10)" >&2
+  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --batch --skip-column-names "$RESTORE_DATABASE" -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('\''schema_migrations'\'', '\''agencies'\'', '\''idol_groups'\'', '\''users'\'', '\''agency_point_accounts'\'', '\''admin_members'\'', '\''staff_members'\'', '\''staff_member_audit_logs'\'', '\''identity_qr_tokens'\'', '\''point_ledgers'\'', '\''point_grant_requests'\'', '\''staff_point_daily_usages'\'', '\''point_correction_requests'\'', '\''goods'\'', '\''stock_movements'\'', '\''goods_change_requests'\'', '\''exchange_orders'\'', '\''idempotency_records'\'')"')
+if [ "$table_count" -ne 18 ]; then
+  echo "restore check failed: one or more core tables are missing ($table_count/18)" >&2
   exit 1
 fi
 
 schema_version=$(compose exec -T -e RESTORE_DATABASE="$restore_database" mysql sh -c \
   'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --batch --skip-column-names "$RESTORE_DATABASE" -e "SELECT COALESCE(MAX(version), 0) FROM schema_migrations"')
-if [ "$schema_version" -lt 1 ]; then
-  echo "restore check failed: migration history is empty" >&2
+if [ "$schema_version" -lt 8 ]; then
+  echo "restore check failed: unexpected schema version ($schema_version < 8)" >&2
   exit 1
 fi
 

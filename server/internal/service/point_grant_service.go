@@ -94,7 +94,24 @@ func (s *PointsService) SubmitStaffGrant(ctx context.Context, operatorID uint64,
 			return err
 		}
 
-		member, err := lockActiveStaffMember(tx, operatorID, input.AgencyID, input.GroupID)
+		var qrToken model.IdentityQRToken
+		qrErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("token_hash = ?", tokenHash(identityToken)).First(&qrToken).Error
+		if qrErr != nil && !errors.Is(qrErr, gorm.ErrRecordNotFound) {
+			return qrErr
+		}
+
+		targetUserID := uint64(0)
+		if qrErr == nil && qrToken.UserID != operatorID {
+			targetUserID = qrToken.UserID
+		}
+		lockedUsers, err := lockUsersOrderedTx(tx, []uint64{operatorID}, targetUserID)
+		if err != nil {
+			return err
+		}
+
+		operatorUser, hasOperator := lockedUsers[operatorID]
+		member, err := lockActiveStaffMembershipAfterUserTx(tx, operatorUser, hasOperator, operatorID, input.AgencyID, input.GroupID, true)
 		if err != nil {
 			return err
 		}
@@ -103,13 +120,8 @@ func (s *PointsService) SubmitStaffGrant(ctx context.Context, operatorID uint64,
 			return err
 		}
 
-		var qrToken model.IdentityQRToken
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("token_hash = ?", tokenHash(identityToken)).First(&qrToken).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return xerr.New(404, "qr_token_not_found", "identity QR code is invalid")
-			}
-			return err
+		if qrErr != nil {
+			return xerr.New(404, "qr_token_not_found", "identity QR code is invalid")
 		}
 		if time.Now().After(qrToken.ExpiresAt) {
 			return xerr.New(410, "qr_token_expired", "identity QR code has expired")
@@ -118,12 +130,9 @@ func (s *PointsService) SubmitStaffGrant(ctx context.Context, operatorID uint64,
 			return xerr.New(400, "cannot_add_self", "staff cannot add points to self")
 		}
 
-		var user model.User
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, qrToken.UserID).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return xerr.New(404, "user_not_found", "user not found")
-			}
-			return err
+		user, hasTarget := lockedUsers[qrToken.UserID]
+		if !hasTarget {
+			return xerr.New(404, "user_not_found", "user not found")
 		}
 		if user.Status != model.UserStatusNormal {
 			return xerr.New(403, "user_disabled", "user is disabled")
@@ -173,7 +182,7 @@ func (s *PointsService) SubmitStaffGrant(ctx context.Context, operatorID uint64,
 			SaleNo:          valueOrEmpty(grant.SaleNo),
 		}
 		if requestStatus == model.ApprovalStatusApproved {
-			applied, err := applyPointGrantTx(tx, &grant, operatorID)
+			applied, err := applyPointGrantLockedUserTx(tx, &grant, &user, operatorID)
 			if err != nil {
 				return err
 			}
@@ -286,7 +295,20 @@ func (s *PointsService) ReviewPointGrant(ctx context.Context, reviewerID uint64,
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&grant, requestID).Error; err != nil {
 			return err
 		}
-		isAdmin, isLeader, err := activeReviewerRoleTx(tx, reviewerID, grant.AgencyID, grant.GroupID)
+		shareUserIDs := []uint64{reviewerID}
+		updateUserID := uint64(0)
+		if approve && grant.RequestStatus == model.ApprovalStatusPending {
+			shareUserIDs = append(shareUserIDs, grant.SubmittedBy)
+			if grant.UserID != reviewerID {
+				updateUserID = grant.UserID
+			}
+		}
+		lockedUsers, err := lockUsersOrderedTx(tx, shareUserIDs, updateUserID)
+		if err != nil {
+			return err
+		}
+		reviewerUser, hasReviewer := lockedUsers[reviewerID]
+		isAdmin, isLeader, err := activeReviewerRoleAfterUserLockTx(tx, reviewerUser, hasReviewer, grant.AgencyID, grant.GroupID)
 		if err != nil {
 			return err
 		}
@@ -301,10 +323,15 @@ func (s *PointsService) ReviewPointGrant(ctx context.Context, reviewerID uint64,
 		}
 		now := time.Now()
 		if approve {
-			if _, err := lockActiveStaffMember(tx, grant.SubmittedBy, grant.AgencyID, grant.GroupID); err != nil {
+			submitterUser, hasSubmitter := lockedUsers[grant.SubmittedBy]
+			if _, err := lockActiveStaffMembershipAfterUserTx(tx, submitterUser, hasSubmitter, grant.SubmittedBy, grant.AgencyID, grant.GroupID, false); err != nil {
 				return xerr.New(409, "grant_submitter_inactive", "grant submitter no longer has active group permission")
 			}
-			if _, err := applyPointGrantTx(tx, &grant, reviewerID); err != nil {
+			targetUser, hasTarget := lockedUsers[grant.UserID]
+			if !hasTarget {
+				return xerr.New(404, "user_not_found", "user not found")
+			}
+			if _, err := applyPointGrantLockedUserTx(tx, &grant, &targetUser, reviewerID); err != nil {
 				return err
 			}
 			if remark != "" {
@@ -343,6 +370,13 @@ func applyPointGrantTx(tx *gorm.DB, grant *model.PointGrantRequest, reviewerID u
 		}
 		return AddPointsResult{}, err
 	}
+	return applyPointGrantLockedUserTx(tx, grant, &user, reviewerID)
+}
+
+func applyPointGrantLockedUserTx(tx *gorm.DB, grant *model.PointGrantRequest, user *model.User, reviewerID uint64) (AddPointsResult, error) {
+	if user == nil {
+		return AddPointsResult{}, xerr.New(404, "user_not_found", "user not found")
+	}
 	if user.Status != model.UserStatusNormal {
 		return AddPointsResult{}, xerr.New(403, "user_disabled", "user is disabled")
 	}
@@ -358,7 +392,7 @@ func applyPointGrantTx(tx *gorm.DB, grant *model.PointGrantRequest, reviewerID u
 	if err := tx.Model(&account).Update("balance", after).Error; err != nil {
 		return AddPointsResult{}, err
 	}
-	if err := tx.Model(&user).Update("points_balance", after).Error; err != nil {
+	if err := tx.Model(user).Update("points_balance", after).Error; err != nil {
 		return AddPointsResult{}, err
 	}
 	ledger := model.PointLedger{
@@ -452,36 +486,34 @@ func validPaymentMethod(value string) bool {
 	}
 }
 
-func lockActiveStaffMember(tx *gorm.DB, userID uint64, agencyID uint64, groupID uint64) (model.StaffMember, error) {
-	var user model.User
-	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "status").First(&user, userID).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff has no permission for this group")
-		}
-		return model.StaffMember{}, err
+func lockActiveStaffMembershipAfterUserTx(tx *gorm.DB, user model.User, hasUser bool, userID uint64, agencyID uint64, groupID uint64, lockAgencyAndGroup bool) (model.StaffMember, error) {
+	if !hasUser {
+		return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff has no permission for this group")
 	}
 	if user.Status != model.UserStatusNormal {
 		return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff user is disabled")
 	}
-	var agency model.Agency
-	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "status").First(&agency, agencyID).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+	if lockAgencyAndGroup {
+		var agency model.Agency
+		if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "status").First(&agency, agencyID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff group is unavailable")
+			}
+			return model.StaffMember{}, err
+		}
+		if agency.Status != model.MemberStatusNormal {
 			return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff group is unavailable")
 		}
-		return model.StaffMember{}, err
-	}
-	if agency.Status != model.MemberStatusNormal {
-		return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff group is unavailable")
-	}
-	var group model.IdolGroup
-	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "agency_id", "status").First(&group, groupID).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		var group model.IdolGroup
+		if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "agency_id", "status").First(&group, groupID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff group is unavailable")
+			}
+			return model.StaffMember{}, err
+		}
+		if group.AgencyID != agencyID || group.Status != model.MemberStatusNormal {
 			return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff group is unavailable")
 		}
-		return model.StaffMember{}, err
-	}
-	if group.AgencyID != agencyID || group.Status != model.MemberStatusNormal {
-		return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff group is unavailable")
 	}
 	var member model.StaffMember
 	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
@@ -493,6 +525,17 @@ func lockActiveStaffMember(tx *gorm.DB, userID uint64, agencyID uint64, groupID 
 		return model.StaffMember{}, err
 	}
 	return member, nil
+}
+
+func lockActiveStaffMember(tx *gorm.DB, userID uint64, agencyID uint64, groupID uint64) (model.StaffMember, error) {
+	var user model.User
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "status").First(&user, userID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return model.StaffMember{}, xerr.New(403, "staff_group_forbidden", "staff has no permission for this group")
+		}
+		return model.StaffMember{}, err
+	}
+	return lockActiveStaffMembershipAfterUserTx(tx, user, true, userID, agencyID, groupID, true)
 }
 
 func reserveStaffDailyGrant(tx *gorm.DB, staffID uint64, points int64, now time.Time) error {
@@ -514,16 +557,26 @@ func reserveStaffDailyGrant(tx *gorm.DB, staffID uint64, points int64, now time.
 }
 
 func releaseStaffDailyGrant(tx *gorm.DB, staffID uint64, points int64, createdAt time.Time) error {
+	if points <= 0 {
+		return nil
+	}
 	grantDate := createdAt.In(time.Local).Format("2006-01-02")
 	var usage model.StaffPointDailyUsage
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where("staff_id = ? AND grant_date = ?", staffID, grantDate).First(&usage).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
 		return err
 	}
-	if points < 0 || usage.ReservedPoints < points {
-		return xerr.New(409, "staff_daily_usage_inconsistent", "staff daily point usage is inconsistent")
+	if usage.ReservedPoints <= 0 {
+		return nil
 	}
-	return tx.Model(&usage).Update("reserved_points", usage.ReservedPoints-points).Error
+	next := usage.ReservedPoints - points
+	if next < 0 {
+		next = 0
+	}
+	return tx.Model(&usage).Update("reserved_points", next).Error
 }
 
 func staffGrantRequestHash(input StaffGrantInput) string {
