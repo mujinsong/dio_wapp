@@ -24,7 +24,8 @@
   line-height: 1.15;
 }
 
-.scan-button {
+button.scan-button {
+  flex-shrink: 0;
   position: relative;
   width: 84rpx;
   height: 84rpx;
@@ -34,7 +35,7 @@
   background: #172033;
 }
 
-.scan-button::after {
+button.scan-button::after {
   border: 0;
 }
 
@@ -164,7 +165,7 @@
   line-height: 1.45;
 }
 
-.small-button {
+button.small-button {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -179,7 +180,7 @@
   line-height: 88rpx;
 }
 
-.small-button::after {
+button.small-button::after {
   border: 0;
 }
 
@@ -234,7 +235,7 @@
   margin-top: 16rpx;
 }
 
-.preset-chip {
+button.preset-chip {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
@@ -250,11 +251,11 @@
   line-height: 56rpx;
 }
 
-.preset-chip::after {
+button.preset-chip::after {
   border: 0;
 }
 
-.preset-chip.active {
+button.preset-chip.active {
   border-color: #172033;
   background: #172033;
   color: #f7c948;
@@ -265,7 +266,7 @@
   border-top: 1rpx solid #edf0f4;
 }
 
-.next-scan-button {
+button.next-scan-button {
   margin: 0;
 }
 
@@ -315,7 +316,7 @@
   color: #9a6700;
 }
 
-.submit-button {
+button.submit-button {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -330,7 +331,7 @@
 .result-panel::before {
   display: block;
   height: 10rpx;
-  background: linear-gradient(90deg, #f7c948 0 42%, #ef5b5b 42% 72%, #2f9c95 72% 100%);
+  background: linear-gradient(90deg, #f7c948 0%, #f7c948 42%, #ef5b5b 42%, #ef5b5b 72%, #2f9c95 72%, #2f9c95 100%);
   content: "";
 }
 

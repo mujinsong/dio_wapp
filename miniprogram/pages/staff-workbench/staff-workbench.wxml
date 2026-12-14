@@ -1,11 +1,12 @@
 <view class="page workbench-page">
   <view class="page-head">
     <view>
-      <view class="page-title">员工工作台</view>
-      <view class="page-subtitle">{{groupLabel || '加载工作人员信息'}}</view>
+      <view class="eyebrow">STAFF WORKBENCH</view>
+      <view class="title">员工工作台</view>
+      <view class="subtitle">{{groupLabel || '加载工作人员信息'}}</view>
     </view>
     <picker wx:if="{{groups.length > 1}}" mode="selector" range="{{groups}}" range-key="group_name" value="{{groupIndex}}" bindchange="handleGroupChange">
-      <view class="group-picker">切换团体</view>
+      <view class="group-picker" hover-class="dio-hover">切换团体 ›</view>
     </picker>
   </view>
 
@@ -68,7 +69,7 @@
           <view wx:if="{{item.correction_text}}" class="correction-state">{{item.correction_text}}</view>
           <button wx:if="{{item.can_correct}}" class="correction-button" data-id="{{item.id}}" bindtap="requestCorrection">申请冲正</button>
         </view>
-        <view class="record-number"><text>+{{item.points}}</text><text wx:if="{{item.amount_text}}">{{item.amount_text}}</text></view>
+        <view class="record-number"><text class="record-points">+{{item.points}}</text><text wx:if="{{item.amount_text}}" class="record-amount">{{item.amount_text}}</text></view>
       </view>
     </view>
     <view wx:else class="empty-band">当日暂无售券或积分记录</view>

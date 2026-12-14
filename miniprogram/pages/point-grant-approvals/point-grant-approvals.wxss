@@ -191,11 +191,13 @@
 }
 
 .review-actions button {
+  width: 100%;
   box-sizing: border-box;
   min-width: 0;
   flex: 1;
   height: 76rpx;
   margin: 0;
+  padding: 0;
   border-radius: 8rpx;
   font-size: 26rpx;
   font-weight: 800;
@@ -206,12 +208,12 @@
   border: 0;
 }
 
-.reject-button {
+button.reject-button {
   background: #fef3f2;
   color: #b42318;
 }
 
-.approve-button {
+button.approve-button {
   background: #172033;
   color: #ffffff;
 }

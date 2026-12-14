@@ -27,7 +27,7 @@ function presentUser(user) {
   const staffGroups = Array.isArray(user.staff_groups) ? user.staff_groups : []
   const staffGroupsText = staffGroups.map(item => {
     const label = item.group_name || `团体 #${item.group_id}`
-    return item.role === 'team_leader' ? `${label}（负责人）` : label
+    return item.member_role === 'team_leader' ? `${label}（负责人）` : label
   }).join('、')
   const adminAgencies = Array.isArray(user.admin_agencies) ? user.admin_agencies : []
   const adminAgenciesText = adminAgencies.map(item => item.agency_name || `事务所 #${item.agency_id}`).join('、')

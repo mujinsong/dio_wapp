@@ -84,7 +84,7 @@ Page({
           wx.showModal({
             title: '识别到会员积分码',
             content: '该二维码是会员加积分用的身份码，是否立即前往加积分页？',
-            confirmText: '前往加积分',
+            confirmText: '去加积分',
             success: modal => {
               if (modal.confirm) {
                 wx.redirectTo({ url: `/pages/staff-add-points/staff-add-points?token=${encodeURIComponent(rawScanText)}` })

@@ -37,7 +37,7 @@ function resolve(prefix, current, payload, persist) {
     actor_id: actor
   }
   if (persist) {
-    const next = operations.filter(item => !item || item.id !== operation.id)
+    const next = operations.filter(item => item && item.id && item.id !== operation.id)
     next.push(operation)
     wx.setStorageSync(key, next)
     if (legacy && legacy.id === operation.id) wx.removeStorageSync(legacyKey)
@@ -53,10 +53,19 @@ function clear(prefix, operationId, persist) {
   const key = storageKey(prefix, actorID())
   const stored = wx.getStorageSync(key)
   if (!Array.isArray(stored)) return
-  const remaining = stored.filter(item => !item || item.id !== operationId)
+  const remaining = stored.filter(item => item && item.id && item.id !== operationId)
   if (remaining.length) wx.setStorageSync(key, remaining)
   else wx.removeStorageSync(key)
 }
+
+const NON_DEFINITIVE_OPERATION_CODES = [
+  'idempotency_in_progress',
+  'operation_result_archived',
+  'missing_token',
+  'invalid_token',
+  'exchange_busy',
+  'rate_limited'
+]
 
 function shouldDiscardOperationError(err) {
   if (!err || typeof err.statusCode !== 'number') {
@@ -65,9 +74,10 @@ function shouldDiscardOperationError(err) {
   return (
     err.statusCode >= 400 &&
     err.statusCode < 500 &&
+    err.statusCode !== 401 &&
     err.statusCode !== 408 &&
     err.statusCode !== 429 &&
-    err.code !== 'idempotency_in_progress'
+    NON_DEFINITIVE_OPERATION_CODES.indexOf(err.code) < 0
   )
 }
 

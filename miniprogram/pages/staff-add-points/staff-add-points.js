@@ -322,6 +322,10 @@ Page({
         })
       })
       .catch(err => {
+        if (operationRequest.shouldDiscardOperationError && operationRequest.shouldDiscardOperationError(err) && session.isCurrent(snapshot)) {
+          operationRequest.clear('points', operation.id, true)
+          if (!this._unloaded) this.setData({ pendingGrantRequest: null })
+        }
         if (this._unloaded || err.code === 'session_changed') return
         const messages = {
           staff_daily_points_limit: '今日积分发放额度不足，请联系管理员',

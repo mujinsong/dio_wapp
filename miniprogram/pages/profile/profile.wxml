@@ -15,7 +15,7 @@
   </view>
 
   <view class="info-list">
-    <view class="row" bindtap="copyMemberNo">
+    <view class="row" hover-class="dio-hover" bindtap="copyMemberNo">
       <text class="key">用户编号</text>
       <text class="value value-copy">NO. {{user.member_no}}{{user.member_no !== '-' ? ' · 复制' : ''}}</text>
     </view>

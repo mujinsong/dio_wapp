@@ -152,13 +152,13 @@
   margin-bottom: 18rpx;
 }
 
-.filter-tab {
+button.filter-tab {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
   margin: 0;
   height: 64rpx;
-  line-height: 64rpx;
+  line-height: 62rpx;
   border-radius: 8rpx;
   background: #ffffff;
   border: 1rpx solid #e5eaf2;
@@ -168,16 +168,21 @@
   padding: 0;
 }
 
-.filter-tab::after {
+button.filter-tab::after {
   border: 0;
 }
 
-.filter-tab.active {
-  background: #111827;
-  border-color: #111827;
+button.filter-tab.active {
+  background: #172033;
+  border-color: #172033;
   color: #ffffff;
 }
 
-.retry-btn {
+.load-more-wrap {
+  padding: 0 28rpx 28rpx;
+}
+
+button.load-more-btn,
+button.retry-btn {
   margin-top: 24rpx;
 }

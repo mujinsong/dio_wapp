@@ -87,7 +87,47 @@ const ERROR_MESSAGES = {
   correction_already_reviewed: '该积分冲正申请已被审核完成',
   correction_source_changed: '原始积分记录状态异常，无法冲正',
   correction_user_disabled: '目标用户已停用，无法执行冲正',
-  correction_insufficient_points: '目标用户当前积分余额不足，无法冲正'
+  correction_insufficient_points: '目标用户当前积分余额不足，无法冲正',
+  exchange_result_incomplete: '兑换结果尚未同步完成，请到兑换记录核对',
+  export_too_large: '导出数据超过 5000 条，请缩短日期范围后重试',
+  goods_stock_limit: '商品库存将超过系统上限，请联系工作人员处理',
+  grant_not_correctable: '只有已入账的积分记录可以申请冲正',
+  correction_already_exists: '该积分记录已有待处理或已批准的冲正申请',
+  staff_member_changed: '成员资料已被其他管理员修改，请刷新后重试',
+  missing_staff_version: '成员版本信息缺失，请刷新后重试',
+  order_not_cancelable: '当前订单状态无法取消',
+  order_goods_missing: '订单对应商品已不存在，请联系工作人员处理',
+  order_goods_mismatch: '订单商品信息异常，请联系工作人员处理',
+  order_refund_inconsistent: '订单退款状态异常，请联系工作人员核对',
+  points_too_large: '单次积分数量超出系统上限',
+  invalid_points: '积分数值不正确',
+  invalid_date: '日期格式或范围无效',
+  invalid_date_range: '日期范围应为 1 至 90 天',
+  invalid_keyword: '搜索关键词格式有误或过长',
+  invalid_reason: '请填写 2 至 512 字的原因说明',
+  invalid_goods: '商品参数无效',
+  invalid_order: '订单参数无效',
+  invalid_user: '会员参数无效',
+  invalid_action: '操作类型无效',
+  invalid_approval_status: '审批状态筛选参数无效',
+  invalid_correction: '冲正申请参数无效',
+  invalid_export_type: '导出类型无效',
+  invalid_goods_request: '商品申请参数无效',
+  invalid_grant_mode: '积分发放方式无效',
+  invalid_grant_request: '积分申请参数无效',
+  invalid_group_description: '团体说明不能超过 512 字',
+  invalid_group_name: '团体名称需为 1 至 128 字',
+  invalid_group_status: '团体状态无效',
+  invalid_member_status: '成员状态无效',
+  invalid_order_points: '订单积分数值异常',
+  invalid_order_status: '订单状态筛选参数无效',
+  invalid_payment_method: '请选择正确的收款方式',
+  invalid_reconciliation: '账目核对参数无效',
+  invalid_staff_member: '工作人员参数无效',
+  invalid_staff_role: '成员角色参数无效',
+  invalid_ticket_sale: '购券面额或张数不正确',
+  wechat_request_error: '微信服务请求异常，请稍后重试',
+  wechat_response_too_large: '微信服务响应异常，请稍后重试'
 }
 
 function translateError(payload) {
@@ -142,7 +182,7 @@ function request(method, path, data) {
           return
         }
         if (detail.indexOf('request:fail') >= 0) {
-          reject(new Error('无法连接后端服务，请确认 API 已启动'))
+          reject(new Error('网络连接失败，请检查网络后重试'))
           return
         }
         reject(new Error(detail || '网络请求失败'))

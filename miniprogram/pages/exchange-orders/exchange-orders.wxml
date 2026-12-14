@@ -49,7 +49,7 @@
     <view class="pending-title">待核对的兑换请求</view>
     <view wx:for="{{pendingExchanges}}" wx:key="id" class="pending-row">
       <text>商品 #{{item.goods_id}}</text>
-      <button data-request-id="{{item.id}}" bindtap="recoverExchange" disabled="{{recovering}}">核对结果</button>
+      <button class="pending-action-btn" data-request-id="{{item.id}}" bindtap="recoverExchange" disabled="{{recovering}}">核对结果</button>
     </view>
   </view>
   <view wx:if="{{error}}" class="error">{{error}}</view>

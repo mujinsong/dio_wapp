@@ -61,15 +61,19 @@ Page({
 
   onLoad() {
     this.setData(defaultRange())
+    this._reportSession = session.capture()
     return this.loadAdmin()
   },
 
   onShow() {
     if (!this._shown) {
       this._shown = true
+      this._reportSession = session.capture()
       return
     }
-    return this.loadAdmin()
+    const sameSession = Boolean(this._reportSession && session.isCurrent(this._reportSession))
+    this._reportSession = session.capture()
+    return this.loadAdmin({ preserveReconciliation: sameSession })
   },
 
   clearSensitiveData() {
@@ -138,10 +142,16 @@ Page({
     return this.loadAdmin().finally(() => wx.stopPullDownRefresh())
   },
 
-  loadAdmin() {
+  loadAdmin(options = {}) {
     if (this._unloaded) return Promise.resolve()
+    const preserve = Boolean(options && options.preserveReconciliation)
     const previousAgencyId = this.data.agencyId
-    this.clearSensitiveData()
+    if (!preserve) {
+      this.clearSensitiveData()
+    } else {
+      this._adminVersion = (this._adminVersion || 0) + 1
+      this._reportVersion = (this._reportVersion || 0) + 1
+    }
     const version = this._adminVersion
     const snapshot = session.capture()
     const current = () => !this._unloaded && version === this._adminVersion && session.isCurrent(snapshot)
@@ -155,19 +165,33 @@ Page({
           : -1
         const agencyIndex = preservedIndex >= 0 ? preservedIndex : 0
         const agency = agencies[agencyIndex]
-        this.setData({
-          agencies,
-          agencyIndex,
-          agencyId: agency ? agency.agency_id : 0,
-          agencyName: agency ? agency.agency_name : ''
-        })
         if (!agency) {
+          this.clearSensitiveData()
           throw new Error('当前账号没有管理员权限')
         }
+        const agencyChanged = Boolean(previousAgencyId && agency.agency_id !== previousAgencyId)
+        if (agencyChanged) {
+          this._reconciliationVersion = (this._reconciliationVersion || 0) + 1
+          this._reconciliationSession = null
+        }
+        this.setData(Object.assign({
+          agencies,
+          agencyIndex,
+          agencyId: agency.agency_id,
+          agencyName: agency.agency_name
+        }, agencyChanged ? {
+          report: null,
+          metrics: {},
+          staffStats: [],
+          movements: [],
+          reconciliation: null,
+          reconciliationError: '',
+          reconciling: false
+        } : {}))
         return this.loadReport()
       })
       .catch(err => {
-        if (!current()) return
+        if (!current() || (err && err.code === 'session_changed')) return
         this.setData({ loading: false })
         this.showError(err, '经营数据加载失败')
       })
@@ -259,7 +283,7 @@ Page({
     } else if (kind === 'stock') {
       wx.navigateTo({ url: '/pages/admin-goods/admin-goods' })
     } else if (kind === 'orders') {
-      wx.navigateTo({ url: '/pages/admin-operations/admin-operations' })
+      wx.navigateTo({ url: '/pages/admin-operations/admin-operations?type=orders' })
     }
   },
 

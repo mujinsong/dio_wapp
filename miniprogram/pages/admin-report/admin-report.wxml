@@ -1,11 +1,12 @@
 <view class="page report-page">
   <view class="page-head">
     <view>
+      <view class="eyebrow">ANALYTICS</view>
       <view class="page-title">经营概览</view>
       <view class="page-subtitle">积分、购券、兑换与库存汇总</view>
     </view>
     <picker wx:if="{{agencies.length > 1}}" mode="selector" range="{{agencies}}" range-key="agency_name" value="{{agencyIndex}}" bindchange="handleAgencyChange">
-      <view class="agency-picker">{{agencyName}}</view>
+      <view class="agency-picker" hover-class="dio-hover">{{agencyName}} ›</view>
     </picker>
     <view wx:else class="agency-name">{{agencyName || '无管理权限'}}</view>
   </view>
@@ -28,12 +29,12 @@
 
   <view wx:if="{{report}}">
     <view class="attention-band">
-      <view class="attention-item" bindtap="goPendingGrants">
+      <view class="attention-item" hover-class="dio-hover" bindtap="goPendingGrants">
         <text class="attention-label">待审批积分 ›</text>
         <text class="attention-value">{{metrics.pending_grant_count || 0}} 笔</text>
         <text class="attention-note">{{metrics.pending_grant_points || 0}} PTS</text>
       </view>
-      <view class="attention-item warning" bindtap="goLowStockGoods">
+      <view class="attention-item warning" hover-class="dio-hover" bindtap="goLowStockGoods">
         <text class="attention-label">低库存商品 ›</text>
         <text class="attention-value">{{metrics.low_stock_goods_count || 0}} 件</text>
         <text class="attention-note">库存不超过 5</text>
@@ -47,7 +48,7 @@
       <view class="metric-item"><text class="metric-label">已冲正积分</text><text class="metric-value">{{metrics.corrected_points || 0}}</text><text class="metric-note">{{metrics.corrected_grant_count || 0}} 笔</text></view>
       <view class="metric-item"><text class="metric-label">兑换积分</text><text class="metric-value">{{metrics.exchange_points || 0}}</text><text class="metric-note">{{metrics.exchange_count || 0}} 笔</text></view>
       <view class="metric-item"><text class="metric-label">已核销</text><text class="metric-value">{{metrics.redeemed_count || 0}}</text><text class="metric-note">待核销 {{metrics.pending_order_count || 0}}</text></view>
-      <view class="metric-item wide"><text class="metric-label">已退积分</text><text class="metric-value">{{metrics.refunded_points || 0}}</text><text class="metric-note">取消或超时 {{metrics.refunded_count || 0}} 笔</text></view>
+      <view class="metric-item"><text class="metric-label">已退积分</text><text class="metric-value">{{metrics.refunded_points || 0}}</text><text class="metric-note">取消或超时 {{metrics.refunded_count || 0}} 笔</text></view>
     </view>
 
     <view class="section-title">工作人员汇总</view>
@@ -83,8 +84,8 @@
       <view>{{reconciliation.done ? '本轮完成' : ('尚未完成' + (reconciliation.currentPhase ? ' · 下一步：' + reconciliation.currentPhase : ''))}} · 已核对 {{reconciliation.checked}} 项</view>
       <view>异常及待核对 {{reconciliation.issueCount}} 项 · 最近批次 {{reconciliation.checkedAt || '-'}}</view>
       <view wx:if="{{reconciliation.issueCount > 200}}">当前仅显示前 200 项</view>
-      <view wx:for="{{reconciliation.issues}}" wx:key="issue_key" class="reconciliation-issue" data-kind="{{item.kind}}" data-id="{{item.id}}" bindtap="openIssue">
-        <view>{{item.severityText}} · {{item.label}} #{{item.id}} ›</view>
+      <view wx:for="{{reconciliation.issues}}" wx:key="issue_key" class="reconciliation-issue" hover-class="dio-hover" data-kind="{{item.kind}}" data-id="{{item.id}}" bindtap="openIssue">
+        <view class="reconciliation-issue-title">{{item.severityText}} · {{item.label}} #{{item.id}} ›</view>
         <view class="movement-meta">{{item.message}}</view>
       </view>
     </view>

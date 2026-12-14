@@ -27,8 +27,8 @@
 
   <view wx:if="{{allGoods.length}}" class="filter-bar">
     <view class="search-wrap">
-      <input class="search-input" value="{{keyword}}" placeholder="搜索商品名称或团体" confirm-type="search" bindinput="handleKeywordInput" />
-      <text wx:if="{{keyword}}" class="search-clear" bindtap="clearKeyword">×</text>
+      <input class="search-input" value="{{keyword}}" placeholder="搜索商品名称或团体" placeholder-style="color: #98a2b3;" confirm-type="search" bindinput="handleKeywordInput" />
+      <text wx:if="{{keyword}}" class="search-clear" hover-class="dio-hover" bindtap="clearKeyword">×</text>
     </view>
     <button class="{{onlyBuyable ? 'filter-chip active' : 'filter-chip'}}" bindtap="toggleOnlyBuyable">只看可兑</button>
   </view>
@@ -42,7 +42,7 @@
   <view wx:if="{{hasGoods}}" class="goods-list">
     <view wx:for="{{goods}}" wx:key="id" class="goods-card" data-goods-id="{{item.id}}" bindtap="openGoods" hover-class="goods-card-hover">
       <view class="goods-visual">
-        <image wx:if="{{item.has_image}}" class="goods-image" src="{{item.image_url}}" mode="aspectFill"></image>
+        <image wx:if="{{item.has_image}}" class="goods-image" src="{{item.image_url}}" mode="aspectFill" data-goods-id="{{item.id}}" binderror="handleImageError"></image>
         <view wx:else class="goods-art">
           <view class="ticket-stub"></view>
           <view class="goods-initial">{{item.initial}}</view>
@@ -60,7 +60,7 @@
           <text class="{{item.stock_class}}">{{item.stock_text}}</text>
           <text wx:if="{{item.has_limit}}" class="limit-label">{{item.limit_text}}</text>
         </view>
-    <button class="exchange-button" disabled="{{item.disabled || buyingGoodsId}}" loading="{{buyingGoodsId == item.id}}" data-goods-id="{{item.id}}" catchtap="exchange">
+    <button class="exchange-button" disabled="{{item.disabled || buyingGoodsId > 0}}" loading="{{buyingGoodsId == item.id}}" data-goods-id="{{item.id}}" catchtap="exchange">
           {{item.button_text}}
         </button>
       </view>

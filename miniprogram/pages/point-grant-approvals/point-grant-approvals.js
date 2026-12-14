@@ -237,18 +237,27 @@ Page({
   },
 
   performReview(id, approve, remark) {
-    if (this.data.reviewingId) {
+    if (this.data.reviewingId || this._unloaded) {
       return
     }
     this.setData({ reviewingId: id, error: '' })
     const action = approve ? points.approvePointGrant(id, remark) : points.rejectPointGrant(id, remark)
     action
       .then(() => {
+        if (this._unloaded) return null
         wx.showToast({ title: approve ? '已批准并入账' : '已驳回', icon: approve ? 'success' : 'none' })
         return this.loadRequests()
       })
-      .catch(err => this.showError(err, approve ? '批准失败' : '驳回失败'))
-      .finally(() => this.setData({ reviewingId: 0 }))
+      .catch(err => {
+        if (!this._unloaded && (!err || err.code !== 'session_changed')) {
+          this.showError(err, approve ? '批准失败' : '驳回失败')
+        }
+      })
+      .finally(() => {
+        if (!this._unloaded) {
+          this.setData({ reviewingId: 0 })
+        }
+      })
   },
 
   showError(err, fallback) {

@@ -1,15 +1,19 @@
 .staff-goods-page { background: #f7f8fb; }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 24rpx; padding: 18rpx 0 28rpx; }
+.page-head > view:first-child { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .eyebrow { color: #207f79; font-size: 22rpx; font-weight: 900; }
 .title { margin-top: 8rpx; color: #172033; font-size: 44rpx; font-weight: 900; line-height: 1.15; }
 .subtitle { margin-top: 10rpx; color: #7a8495; font-size: 23rpx; }
-.refresh-button { width: 72rpx; height: 72rpx; margin: 0; padding: 0; border-radius: 50%; background: #fff; color: #172033; font-size: 36rpx; line-height: 72rpx; }
-.refresh-button::after { border-color: #e5eaf2; border-radius: 50%; }
+button.refresh-button { flex-shrink: 0; width: 72rpx; height: 72rpx; margin: 0; padding: 0; border: 1rpx solid #e5eaf2; border-radius: 50%; background: #fff; color: #172033; font-size: 36rpx; line-height: 70rpx; }
+button.refresh-button::after { border: 0; }
+.group-panel { margin-bottom: 22rpx; }
 .group-panel, .form-panel, .goods-list, .request-list, .empty-panel { border: 1rpx solid #e5eaf2; border-radius: 8rpx; background: #fff; }
-.group-panel, .form-panel { padding: 28rpx; box-shadow: 0 18rpx 42rpx rgba(23, 32, 51, .08); }
-.section-heading { margin: 40rpx 0 18rpx; }
+.group-panel, .form-panel { padding: 28rpx; box-shadow: 0 12rpx 34rpx rgba(23, 32, 51, .06); }
+.section-heading { margin: 12rpx 0 18rpx; }
+.section-heading-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16rpx; }
 .section-title { color: #172033; font-size: 28rpx; font-weight: 900; }
 .section-note { margin-top: 7rpx; color: #7a8495; font-size: 22rpx; line-height: 1.4; }
+button.cta-button { flex-shrink: 0; width: auto; height: 64rpx; margin: 0; padding: 0 22rpx; border-radius: 8rpx; background: #172033; color: #f7c948; font-size: 23rpx; font-weight: 800; line-height: 64rpx; }
 .field + .field { margin-top: 24rpx; }
 .two-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18rpx; }
 .two-cols > view, .schedule-pickers > picker { min-width: 0; }
@@ -27,7 +31,7 @@
 .schedule-note { color: #7a8495; font-size: 21rpx; line-height: 1.4; }
 .schedule-pickers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18rpx; margin-top: 18rpx; }
 .schedule-picker { min-height: 74rpx; font-size: 24rpx; }
-.form-actions { display: flex; flex-direction: column; gap: 16rpx; margin-top: 28rpx; }
+.form-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 14rpx; margin-top: 28rpx; }
 .form-action { box-sizing: border-box; display: flex; min-width: 0; height: 82rpx; align-items: center; justify-content: center; overflow: hidden; border-radius: 8rpx; padding: 0 16rpx; font-size: 27rpx; font-weight: 900; line-height: 1.2; text-align: center; white-space: nowrap; }
 .reset-action { background: #eef2f7; color: #172033; }
 .submit-action { background: #172033; color: #fff; }
@@ -41,7 +45,9 @@
 .goods-info { min-width: 0; flex: 1; }
 .goods-top { display: flex; min-width: 0; align-items: flex-start; gap: 10rpx; flex-wrap: wrap; }
 .goods-name { min-width: 0; max-width: 100%; color: #172033; font-size: 27rpx; font-weight: 900; line-height: 1.35; overflow-wrap: anywhere; }
-.goods-status { flex: 0 0 auto; border-radius: 6rpx; background: #eefaf8; padding: 5rpx 9rpx; color: #207f79; font-size: 19rpx; font-weight: 800; }
+.goods-status { flex: 0 0 auto; border-radius: 6rpx; background: #e9f8f6; padding: 5rpx 10rpx; color: #15736d; font-size: 19rpx; font-weight: 800; }
+.goods-status.scheduled { background: #fff4d6; color: #9a6700; }
+.goods-status.off-sale { background: #f2f4f7; color: #667085; }
 .goods-meta { margin-top: 8rpx; color: #7a8495; font-size: 22rpx; line-height: 1.45; overflow-wrap: anywhere; }
 .request-meta { margin-top: 8rpx; color: #7a8495; font-size: 22rpx; line-height: 1.45; overflow-wrap: anywhere; }
 .request-detail { margin-top: 10rpx; border-radius: 6rpx; background: #f5f7fb; padding: 10rpx 14rpx; color: #172033; font-size: 22rpx; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
@@ -52,18 +58,18 @@
 .delete-button { background: #fef3f2; color: #c04736; }
 .request-list { overflow: hidden; }
 .request-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10rpx; margin-bottom: 16rpx; }
-.req-tab { width: 100%; min-width: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 6rpx; height: 64rpx; margin: 0; padding: 0 8rpx; border: 1rpx solid #dfe4ec; border-radius: 8rpx; background: #fff; color: #667085; font-size: 22rpx; font-weight: 800; line-height: 1; }
-.req-tab::after { border: 0; }
-.req-tab.active { border-color: #172033; background: #172033; color: #fff; }
+button.req-tab { width: 100%; min-width: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 6rpx; height: 64rpx; margin: 0; padding: 0 8rpx; border: 1rpx solid #dfe4ec; border-radius: 8rpx; background: #fff; color: #667085; font-size: 22rpx; font-weight: 800; line-height: 1; }
+button.req-tab::after { border: 0; }
+button.req-tab.active { border-color: #172033; background: #172033; color: #fff; }
 .req-tab-count { font-size: 20rpx; opacity: .8; }
 .request-row { padding: 24rpx; }
 .request-row + .request-row { border-top: 1rpx solid #edf0f4; }
 .request-top { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
 .request-name { min-width: 0; overflow: hidden; color: #172033; font-size: 27rpx; font-weight: 900; text-overflow: ellipsis; white-space: nowrap; }
 .request-status { flex: 0 0 auto; border-radius: 6rpx; padding: 6rpx 10rpx; font-size: 20rpx; font-weight: 900; }
-.request-status.pending { background: #fff4d6; color: #8a5a00; }
-.request-status.approved { background: #eefaf8; color: #207f79; }
-.request-status.rejected { background: #fef3f2; color: #c04736; }
+.request-status.pending { background: #fff4d6; color: #9a6700; }
+.request-status.approved { background: #e9f8f6; color: #15736d; }
+.request-status.rejected { background: #fef3f2; color: #b42318; }
 .review-text { margin-top: 12rpx; color: #344054; font-size: 23rpx; line-height: 1.45; }
 .review-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12rpx; margin-top: 18rpx; }
 .review-button { display: flex; height: 64rpx; align-items: center; justify-content: center; border-radius: 8rpx; font-size: 23rpx; font-weight: 900; }

@@ -6,7 +6,7 @@
 
   <view wx:elif="{{hasGoods}}" class="detail-content">
     <view class="detail-hero">
-      <image wx:if="{{goods.has_image}}" class="hero-image" src="{{goods.image_url}}" mode="aspectFill"></image>
+      <image wx:if="{{goods.has_image}}" class="hero-image" src="{{goods.image_url}}" mode="aspectFill" binderror="handleImageError"></image>
       <view wx:else class="hero-art">
         <view class="art-stripe stripe-one"></view>
         <view class="art-stripe stripe-two"></view>

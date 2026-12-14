@@ -17,7 +17,7 @@ async function recover(page, goodsId, operation, snapshot) {
     const answer = await modal({
       title: '这笔兑换已处理',
       content: order ? `原订单 ${order.order_no}\n${order.goods_name} · ${order.points_cost} 积分 · ${status[order.status] || order.status}` : '历史响应已归档，无法直接定位原订单。请先到兑换记录核对，避免重复兑换。',
-      confirmText: order ? '查看原订单' : '兑换记录',
+      confirmText: order ? '查看订单' : '兑换记录',
       cancelText: '已核对'
     })
     if (!current()) return
@@ -26,7 +26,7 @@ async function recover(page, goodsId, operation, snapshot) {
       return
     }
     if (!answer.cancel) return
-    const reset = await modal({ title: '准备新的兑换', content: '确认已经核对原订单？继续后只会清除本地旧请求，不会扣积分。再次兑换将创建新订单。', confirmText: '确认已核对', cancelText: '暂不处理' })
+    const reset = await modal({ title: '准备新的兑换', content: '确认已经核对原订单？继续后只会清除本地旧请求，不会扣积分。再次兑换将创建新订单。', confirmText: '确认核对', cancelText: '暂不处理' })
     if (!current() || !reset.confirm) return
     operationRequest.clear('exchange', operation.id, true)
     page.setData({ pendingExchangeRequest: null, error: '', showInlineError: false })

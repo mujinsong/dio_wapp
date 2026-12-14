@@ -17,7 +17,7 @@
     </picker>
 
     <view class="filter-tabs">
-      <view wx:for="{{filters}}" wx:key="value" class="filter-tab {{activeFilter === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="handleFilter">{{item.label}}</view>
+      <view wx:for="{{filters}}" wx:key="value" class="filter-tab {{activeFilter === item.value ? 'active' : ''}}" hover-class="dio-hover" data-value="{{item.value}}" bindtap="handleFilter">{{item.label}}</view>
     </view>
 
     <view wx:if="{{loading && !requests.length}}" class="state-panel">正在加载申请</view>
@@ -49,7 +49,7 @@
     </view>
   </block>
 
-  <view wx:if="{{requests.length && !error}}" class="state-panel">{{loading ? '正在加载' : (hasMore ? '上拉加载更多' : '已加载全部申请')}}</view>
+  <view wx:if="{{requests.length && !error}}" class="load-state">{{loading ? '正在加载' : (hasMore ? '上拉加载更多' : '已加载全部申请')}}</view>
   <view wx:if="{{error}}" class="error">{{error}}</view>
-  <button wx:if="{{error}}" size="mini" disabled="{{loading}}" bindtap="retryLoad">重试加载</button>
+  <button wx:if="{{error}}" class="secondary-button retry-button-inline" disabled="{{loading}}" bindtap="retryLoad">重试加载</button>
 </view>

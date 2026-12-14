@@ -33,7 +33,7 @@
 
 .card-accent {
   height: 10rpx;
-  background: linear-gradient(90deg, #f7c948 0 42%, #ef5b5b 42% 72%, #2f9c95 72% 100%);
+  background: linear-gradient(90deg, #f7c948 0%, #f7c948 42%, #ef5b5b 42%, #ef5b5b 72%, #2f9c95 72%, #2f9c95 100%);
 }
 
 .order-head {
@@ -175,24 +175,26 @@
   font-size: 26rpx;
 }
 
-.cancel-button {
+button.cancel-button {
   width: 100%;
   box-sizing: border-box;
   height: 80rpx;
-  margin-top: 20rpx;
+  margin: 20rpx 0 0;
+  padding: 0;
   border: 1rpx solid #f3b8b3;
   border-radius: 8rpx;
   background: #ffffff;
   color: #b42318;
   font-size: 28rpx;
-  line-height: 80rpx;
+  font-weight: 800;
+  line-height: 78rpx;
 }
 
-.cancel-button::after {
+button.cancel-button::after {
   border: 0;
 }
 
-.cancel-button[disabled] {
+button.cancel-button[disabled] {
   background: #f7f8fb;
   color: #98a2b3;
 }
@@ -256,6 +258,7 @@
 }
 
 .error {
+  margin-top: 20rpx;
   border-radius: 8rpx;
   background: #fef3f2;
   padding: 18rpx 20rpx;

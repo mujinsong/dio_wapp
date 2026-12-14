@@ -14,6 +14,7 @@ page {
 
 .detail-hero {
   width: 100%;
+  min-height: 460rpx;
   aspect-ratio: 4 / 3;
   overflow: hidden;
   background: #eef1f5;
@@ -22,6 +23,7 @@ page {
 .hero-image,
 .hero-art {
   width: 100%;
+  min-height: 460rpx;
   height: 100%;
 }
 
@@ -257,7 +259,7 @@ page {
   font-weight: 900;
 }
 
-.purchase-button {
+button.purchase-button {
   width: 100%;
   box-sizing: border-box;
   min-width: 0;
@@ -272,11 +274,11 @@ page {
   line-height: 82rpx;
 }
 
-.purchase-button::after {
+button.purchase-button::after {
   border: 0;
 }
 
-.purchase-button[disabled] {
+button.purchase-button[disabled] {
   background: #e8ebf0;
   color: #98a2b3;
 }
@@ -306,12 +308,22 @@ page {
   font-weight: 900;
 }
 
+@keyframes dio-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .loading-mark::after {
   width: 22rpx;
   height: 22rpx;
   border: 5rpx solid #172033;
   border-top-color: transparent;
   border-radius: 50%;
+  animation: dio-spin 0.9s linear infinite;
   content: "";
 }
 
@@ -343,25 +355,26 @@ page {
   margin-top: 34rpx;
 }
 
-.back-button,
-.retry-button {
+button.back-button,
+button.retry-button {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
   height: 76rpx;
   margin: 0;
+  padding: 0;
   border-radius: 8rpx;
   font-size: 25rpx;
   font-weight: 800;
   line-height: 76rpx;
 }
 
-.back-button {
+button.back-button {
   background: #eef1f5;
   color: #344054;
 }
 
-.retry-button {
+button.retry-button {
   background: #172033;
   color: #ffffff;
 }

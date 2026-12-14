@@ -16,7 +16,7 @@
     <view class="field">
       <view class="label">订单核销码</view>
       <view class="scan-row">
-        <input class="input token-input" value="{{rawScanText}}" placeholder="扫码后自动填入" bindinput="handleTokenInput" />
+        <input class="input token-input" value="{{rawScanText}}" placeholder="扫码后自动填入" placeholder-style="color: #98a2b3;" bindinput="handleTokenInput" />
         <button class="small-button" disabled="{{loading}}" bindtap="scanCode">扫码</button>
       </view>
     </view>

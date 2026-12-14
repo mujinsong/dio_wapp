@@ -328,11 +328,19 @@ test('staff-add-points and staff-redeem-order: detect cross-QR mis-scan and prom
   assert.match(redirects[1], /staff-add-points\?token=/)
 })
 
-test('admin-operations: exportCSV falls back to wx.openDocument and guards invalid date range', async () => {
+test('admin-operations: exportCSV copies CSV fallback without calling unsupported wx.openDocument and guards invalid date range', async () => {
   const f = fixture()
   const opened = []
+  const copied = []
   const toasts = []
   f.wx.openDocument = opts => opened.push(opts)
+  f.wx.getFileSystemManager = () => ({
+    readFile(opts) { opts.success({ data: 'id,points\n1,50' }) }
+  })
+  f.wx.setClipboardData = opts => {
+    copied.push(opts.data)
+    if (opts.success) opts.success()
+  }
   f.wx.showToast = opts => toasts.push(opts.title)
   const page = f.loadPage('admin-operations', {
     '../../utils/auth': {},
@@ -344,15 +352,14 @@ test('admin-operations: exportCSV falls back to wx.openDocument and guards inval
   page.data.agencyId = 1
   page.data.dateFrom = '2026-12-05'
   page.data.dateTo = '2026-12-01'
-  page.exportCSV()
+  await page.exportCSV()
   assert.equal(opened.length, 0)
+  assert.equal(copied.length, 0)
   assert.match(toasts[0], /开始日期不能晚于结束日期/)
 
   page.data.dateFrom = '2026-12-01'
   page.data.dateTo = '2026-12-02'
-  page.exportCSV()
-  await new Promise(resolve => setImmediate(resolve))
-  assert.equal(opened.length, 1)
-  assert.equal(opened[0].filePath, '/tmp/export.csv')
-  assert.equal(opened[0].fileType, 'csv')
+  await page.exportCSV()
+  assert.equal(opened.length, 0)
+  assert.deepEqual(copied, ['id,points\n1,50'])
 })

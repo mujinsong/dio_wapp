@@ -112,8 +112,15 @@ Page({
     error: ''
   }, defaultRange()),
 
-  onLoad() {
-    this.setData(defaultRange())
+  onLoad(options) {
+    const initialType = options && options.type === 'orders' ? 'orders' : 'sales'
+    const statusOptions = initialType === 'orders' ? orderStatuses : saleStatuses
+    this.setData(Object.assign(defaultRange(), {
+      activeType: initialType,
+      statusOptions,
+      statusIndex: 0,
+      statusLabel: statusOptions[0].label
+    }))
     this._sessionSnapshot = session && typeof session.capture === 'function' ? session.capture() : null
     this.loadAdmin()
   },
@@ -352,49 +359,94 @@ Page({
     }
   },
 
+  copyCSVFallback(filePath) {
+    if (typeof wx.getFileSystemManager === 'function' && typeof wx.setClipboardData === 'function') {
+      wx.getFileSystemManager().readFile({
+        filePath,
+        encoding: 'utf8',
+        success: res => {
+          if (this._unloaded) return
+          wx.setClipboardData({
+            data: String((res && res.data) || ''),
+            success: () => {
+              wx.showToast({ title: '已复制 CSV 内容，可粘贴到表格查看', icon: 'none' })
+            },
+            fail: err => this.showError(err, '复制 CSV 内容失败')
+          })
+        },
+        fail: err => this.showError(err, '导出文件读取失败')
+      })
+      return
+    }
+    this.showError(new Error('当前微信版本不支持转发 CSV，请升级微信后重试'), '导出失败')
+  },
+
   exportCSV() {
     if (this.data.exporting || !this.data.agencyId) {
-      return
+      return Promise.resolve()
     }
     if (this.data.dateFrom > this.data.dateTo) {
       wx.showToast({ title: '开始日期不能晚于结束日期', icon: 'none' })
-      return
+      return Promise.resolve()
     }
+    const snapshot = session.capture()
+    const exportType = this.data.activeType
+    const dateFrom = this.data.dateFrom
+    const dateTo = this.data.dateTo
+    const fileName = `DIO-${exportType}-${dateFrom}-${dateTo}.csv`
     this.setData({ exporting: true, error: '' })
     const params = this.currentParams(0)
     delete params.cursor
     delete params.limit
-    operations.downloadCSV(this.data.activeType, params)
+    return operations.downloadCSV(exportType, params)
       .then(filePath => {
+        if (this._unloaded || !session.isCurrent(snapshot)) return
         if (typeof wx.shareFileMessage === 'function') {
           wx.shareFileMessage({
             filePath,
-            fileName: `DIO-${this.data.activeType}-${this.data.dateFrom}-${this.data.dateTo}.csv`,
+            fileName,
             fail: err => {
-              if (!err || String(err.errMsg || '').indexOf('cancel') < 0) {
-                if (typeof wx.openDocument === 'function') {
-                  wx.openDocument({ filePath, fileType: 'csv', showMenu: true })
-                } else {
-                  this.showError(err, '文件分享失败')
-                }
+              if (this._unloaded || !session.isCurrent(snapshot)) return
+              if (err && String(err.errMsg || '').indexOf('cancel') >= 0) return
+              if (typeof wx.showModal === 'function') {
+                wx.showModal({
+                  title: '导出文件已就绪',
+                  content: '可直接转发文件，或复制 CSV 内容到剪贴板。',
+                  confirmText: '转发文件',
+                  cancelText: '复制内容',
+                  success: res => {
+                    if (this._unloaded || !session.isCurrent(snapshot)) return
+                    if (res.confirm) {
+                      wx.shareFileMessage({ filePath, fileName, fail: () => this.copyCSVFallback(filePath) })
+                    } else if (res.cancel) {
+                      this.copyCSVFallback(filePath)
+                    }
+                  },
+                  fail: () => {
+                    if (!this._unloaded && session.isCurrent(snapshot)) {
+                      this.copyCSVFallback(filePath)
+                    }
+                  }
+                })
+                return
               }
+              this.copyCSVFallback(filePath)
             }
           })
           return
         }
-        if (typeof wx.openDocument === 'function') {
-          wx.openDocument({
-            filePath,
-            fileType: 'csv',
-            showMenu: true,
-            fail: err => this.showError(err, '文件预览失败')
-          })
-          return
-        }
-        throw new Error('当前微信版本不支持文件分享或预览')
+        this.copyCSVFallback(filePath)
       })
-      .catch(err => this.showError(err, '导出失败'))
-      .finally(() => this.setData({ exporting: false }))
+      .catch(err => {
+        if (!this._unloaded && session.isCurrent(snapshot) && (!err || err.code !== 'session_changed')) {
+          this.showError(err, '导出失败')
+        }
+      })
+      .finally(() => {
+        if (!this._unloaded) {
+          this.setData({ exporting: false })
+        }
+      })
   },
 
   showError(err, fallback) {

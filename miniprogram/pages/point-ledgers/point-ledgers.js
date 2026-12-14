@@ -80,9 +80,17 @@ Page({
 
   selectFilter(e) {
     const filter = e.currentTarget.dataset.filter || 'all'
-    if (filter === this.data.filter) return
+    if (filter === this.data.filter) return Promise.resolve()
     const visibleItems = applyFilter(this.data.items, filter)
     this.setData({ filter, visibleItems, hasItems: visibleItems.length > 0 })
+    if (visibleItems.length === 0 && this.data.hasMore && !this.data.loading && !this.data.loadingMore) {
+      return this.loadPage(false)
+    }
+    return Promise.resolve()
+  },
+
+  loadMore() {
+    return this.loadPage(false)
   },
 
   retryLoad() {

@@ -74,6 +74,7 @@ Page({
       this.setData({ loading: false, error: '订单参数不正确' })
       return
     }
+    this._expiryRetryCount = 0
     this.setData({ orderId })
     this.loadDetail()
   },
@@ -83,6 +84,7 @@ Page({
       wx.stopPullDownRefresh()
       return
     }
+    this._expiryRetryCount = 0
     this.loadDetail(false).finally(() => wx.stopPullDownRefresh())
   },
 
@@ -131,10 +133,14 @@ Page({
           countdownText: ''
         })
         if (presented.can_redeem) {
+          const expiresAtMs = presented.expires_at ? new Date(presented.expires_at).getTime() : NaN
+          const alreadyPastExpiry = Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now()
           this.startExpiryTimer(presented.expires_at)
-          if (!keepQR) {
+          if (!keepQR && !alreadyPastExpiry) {
             return this.loadRedeemQRCode()
           }
+        } else {
+          this._expiryRetryCount = 0
         }
         return null
       })
@@ -221,8 +227,19 @@ Page({
       const remainingSeconds = Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000))
       if (remainingSeconds <= 0) {
         this.clearExpiryTimer()
-        this.setData({ countdownText: '已过核销截止时间，正在刷新状态' })
-        this.loadDetail(false)
+        const retryCount = this._expiryRetryCount || 0
+        if (retryCount < 3) {
+          this._expiryRetryCount = retryCount + 1
+          this.setData({ countdownText: '已过核销截止时间，正在同步状态' })
+          this._expiryRetryTimer = setTimeout(() => {
+            this._expiryRetryTimer = null
+            if (!this._unloaded) {
+              this.loadDetail(false)
+            }
+          }, 2000 * this._expiryRetryCount)
+        } else {
+          this.setData({ countdownText: '已过核销截止时间，请下拉刷新状态' })
+        }
         return
       }
       const hours = Math.floor(remainingSeconds / 3600)
@@ -244,6 +261,10 @@ Page({
     if (this.expiryTimer) {
       clearInterval(this.expiryTimer)
       this.expiryTimer = null
+    }
+    if (this._expiryRetryTimer) {
+      clearTimeout(this._expiryRetryTimer)
+      this._expiryRetryTimer = null
     }
   },
 
@@ -344,10 +365,22 @@ Page({
   },
 
   retry() {
+    this._expiryRetryCount = 0
     this.loadDetail(false)
   },
 
   goBack() {
-    wx.navigateBack()
+    const fallback = () => {
+      if (typeof wx.reLaunch === 'function') {
+        wx.reLaunch({ url: '/pages/exchange-orders/exchange-orders' })
+      } else if (typeof wx.redirectTo === 'function') {
+        wx.redirectTo({ url: '/pages/exchange-orders/exchange-orders' })
+      }
+    }
+    if (typeof getCurrentPages === 'function' && getCurrentPages().length > 1) {
+      wx.navigateBack({ fail: fallback })
+      return
+    }
+    fallback()
   }
 })

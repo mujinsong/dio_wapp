@@ -24,20 +24,21 @@
   line-height: 1.15;
 }
 
-.refresh-button {
+button.refresh-button {
+  flex-shrink: 0;
   width: 72rpx;
   height: 72rpx;
   margin: 0;
   padding: 0;
+  border: 1rpx solid #e5eaf2;
   border-radius: 50%;
   background: #ffffff;
   color: #172033;
-  line-height: 72rpx;
+  line-height: 70rpx;
 }
 
-.refresh-button::after {
-  border-color: #e5eaf2;
-  border-radius: 50%;
+button.refresh-button::after {
+  border: 0;
 }
 
 .refresh-button text {
@@ -58,18 +59,53 @@
 .form-panel,
 .agency-panel {
   padding: 28rpx;
-  box-shadow: 0 18rpx 42rpx rgba(23, 32, 51, 0.08);
+  box-shadow: 0 12rpx 34rpx rgba(23, 32, 51, 0.06);
+}
+
+.agency-panel {
+  margin-bottom: 22rpx;
+}
+
+.goods-form-panel,
+.group-form-panel {
+  margin-bottom: 22rpx;
+}
+
+.form-notice {
+  margin-bottom: 22rpx;
 }
 
 .section-heading {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  margin: 38rpx 0 18rpx;
+  gap: 16rpx;
+  margin: 12rpx 0 18rpx;
 }
 
 .product-heading {
-  margin-top: 48rpx;
+  margin-top: 12rpx;
+}
+
+button.cta-button {
+  flex-shrink: 0;
+  width: auto;
+  height: 64rpx;
+  margin: 0;
+  padding: 0 22rpx;
+  border-radius: 8rpx;
+  background: #172033;
+  color: #f7c948;
+  font-size: 23rpx;
+  font-weight: 800;
+  line-height: 64rpx;
+}
+
+button.cta-button.ghost {
+  border: 1rpx solid #dde3ec;
+  background: #ffffff;
+  color: #344054;
+  line-height: 62rpx;
 }
 
 .approval-heading {
@@ -104,7 +140,7 @@
   padding: 8rpx;
 }
 
-.approval-tab {
+button.approval-tab {
   width: 100%;
   box-sizing: border-box;
   display: flex;
@@ -124,11 +160,11 @@
   line-height: 1.3;
 }
 
-.approval-tab::after {
+button.approval-tab::after {
   border: 0;
 }
 
-.approval-tab.active {
+button.approval-tab.active {
   background: #172033;
   color: #ffffff;
 }
@@ -145,11 +181,13 @@
   margin-top: 0;
 }
 
-.approval-load-button {
+button.approval-load-button {
   width: 100%;
+  min-width: 0;
   box-sizing: border-box;
   height: 68rpx;
   margin: 16rpx 0 0;
+  padding: 0;
   border-radius: 8rpx;
   background: #eef2f7;
   color: #344054;
@@ -158,7 +196,7 @@
   line-height: 68rpx;
 }
 
-.approval-load-button::after {
+button.approval-load-button::after {
   border: 0;
 }
 
@@ -277,9 +315,9 @@
 }
 
 .form-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 16rpx;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14rpx;
   margin-top: 28rpx;
 }
 
@@ -340,7 +378,7 @@
   font-size: 25rpx;
 }
 
-.low-stock-chip {
+button.low-stock-chip {
   flex: 0 0 auto;
   width: auto;
   height: 68rpx;
@@ -355,11 +393,11 @@
   line-height: 66rpx;
 }
 
-.low-stock-chip::after {
+button.low-stock-chip::after {
   border: 0;
 }
 
-.low-stock-chip.active {
+button.low-stock-chip.active {
   border-color: #b54708;
   background: #fff4d6;
   color: #b54708;
@@ -710,11 +748,21 @@
 .status-tag {
   flex: 0 0 auto;
   border-radius: 6rpx;
-  background: #eefaf8;
-  padding: 5rpx 9rpx;
-  color: #207f79;
+  background: #e9f8f6;
+  padding: 5rpx 10rpx;
+  color: #15736d;
   font-size: 19rpx;
   font-weight: 800;
+}
+
+.status-tag.scheduled {
+  background: #fff4d6;
+  color: #9a6700;
+}
+
+.status-tag.off-sale {
+  background: #f2f4f7;
+  color: #667085;
 }
 
 .goods-meta {

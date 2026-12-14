@@ -1,17 +1,18 @@
 <view class="page admin-points-page">
   <view class="page-head">
     <view>
+      <view class="eyebrow">ADMIN POINTS</view>
       <view class="page-title">积分纠错</view>
       <view class="page-subtitle">按会员编号核对账户后执行调整</view>
     </view>
     <picker wx:if="{{agencies.length > 1}}" disabled="{{saving || confirming}}" mode="selector" range="{{agencies}}" range-key="agency_name" value="{{agencyIndex}}" bindchange="handleAgencyChange">
-      <view class="agency-picker">{{agencyName}}</view>
+      <view class="agency-picker" hover-class="dio-hover">{{agencyName}} ›</view>
     </picker>
     <view wx:else class="agency-name">{{agencyName || '无管理权限'}}</view>
   </view>
 
   <view class="search-band">
-    <input class="user-input" type="number" maxlength="20" value="{{userIdInput}}" placeholder="输入会员编号" bindinput="handleUserInput" />
+    <input class="user-input" type="number" maxlength="20" value="{{userIdInput}}" placeholder="输入会员编号" placeholder-style="color: #98a2b3;" bindinput="handleUserInput" />
     <button class="search-button" loading="{{searching}}" disabled="{{searching || saving || confirming || !agencyId}}" bindtap="searchUser">查询</button>
   </view>
 
@@ -34,11 +35,11 @@
     </view>
     <view class="field">
       <text class="field-label">积分数量</text>
-      <input class="field-input" type="number" maxlength="6" value="{{amount}}" placeholder="1 - 100000" bindinput="handleAmountInput" />
+      <input class="field-input" type="number" maxlength="6" value="{{amount}}" placeholder="1 - 100000" placeholder-style="color: #98a2b3;" bindinput="handleAmountInput" />
     </view>
     <view class="field">
       <text class="field-label">纠错原因</text>
-      <textarea class="remark-input" maxlength="512" value="{{remark}}" placeholder="例如：重复授予冲正、漏录购券积分" bindinput="handleRemarkInput"></textarea>
+      <textarea class="remark-input" maxlength="512" value="{{remark}}" placeholder="例如：重复授予冲正、漏录购券积分" placeholder-style="color: #98a2b3;" bindinput="handleRemarkInput"></textarea>
     </view>
     <button class="submit-button {{mode}}" loading="{{saving}}" disabled="{{saving || confirming || searching || loading}}" bindtap="submitAdjustment">
       {{mode === 'add' ? '确认补加积分' : '确认扣减积分'}}
@@ -58,7 +59,7 @@
       </view>
     </view>
     <view wx:else class="empty-history">该会员暂无积分流水</view>
-    <button wx:if="{{ledgerHasMore || loadingMoreLedgers}}" class="secondary-button" loading="{{loadingMoreLedgers}}" disabled="{{loadingMoreLedgers}}" bindtap="loadMoreLedgers">{{loadingMoreLedgers ? '正在加载' : '加载更多流水'}}</button>
+    <button wx:if="{{ledgerHasMore || loadingMoreLedgers}}" class="secondary-button load-more-btn" loading="{{loadingMoreLedgers}}" disabled="{{loadingMoreLedgers}}" bindtap="loadMoreLedgers">{{loadingMoreLedgers ? '正在加载' : '加载更多流水'}}</button>
   </view>
 
   <view wx:elif="{{!loading}}" class="empty-state">输入会员编号后查询积分账户</view>

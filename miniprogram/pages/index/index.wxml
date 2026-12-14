@@ -49,7 +49,7 @@
         <view class="avatar-mark">{{user.avatar_text}}</view>
         <view class="user-copy">
           <view class="welcome">{{user.greeting || '你好'}}，{{user.nickname_display}}</view>
-          <view class="member-number" bindtap="copyMemberNo">MEMBER NO. {{user.member_no}} · 复制</view>
+          <view class="member-number" hover-class="dio-hover" bindtap="copyMemberNo">MEMBER NO. {{user.member_no}} · 复制</view>
         </view>
       </view>
       <button class="refresh-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleRefresh" aria-label="刷新积分">
@@ -76,7 +76,7 @@
 
     <view class="section-title">会员服务</view>
     <view class="action-grid">
-      <button class="action-button" bindtap="goIdentityQR">
+      <button class="action-button" hover-class="action-tile-hover" bindtap="goIdentityQR">
         <view class="action-icon qr-icon">
           <view class="qr-dot dot-a"></view>
           <view class="qr-dot dot-b"></view>
@@ -90,7 +90,7 @@
         <text class="action-arrow">›</text>
       </button>
 
-      <button class="action-button" bindtap="goShop">
+      <button class="action-button" hover-class="action-tile-hover" bindtap="goShop">
         <view class="action-icon shop-icon">
           <view class="shop-bag"></view>
           <view class="shop-handle"></view>
@@ -102,7 +102,7 @@
         <text class="action-arrow">›</text>
       </button>
 
-      <button class="action-button" bindtap="goExchangeOrders">
+      <button class="action-button" hover-class="action-tile-hover" bindtap="goExchangeOrders">
         <view class="action-icon order-icon">
           <view class="order-line line-a"></view>
           <view class="order-line line-b"></view>
@@ -115,7 +115,7 @@
         <text class="action-arrow">›</text>
       </button>
 
-      <button class="action-button" bindtap="goPointLedgers">
+      <button class="action-button" hover-class="action-tile-hover" bindtap="goPointLedgers">
         <view class="action-icon ledger-icon">
           <view class="ledger-bar bar-a"></view>
           <view class="ledger-bar bar-b"></view>
@@ -132,7 +132,7 @@
     <block wx:if="{{user.is_staff}}">
       <view class="section-title">现场工作</view>
       <view class="action-grid">
-        <button class="action-button" bindtap="goStaffAddPoints">
+        <button class="action-button" hover-class="action-tile-hover" bindtap="goStaffAddPoints">
           <view class="action-icon staff-icon">
             <view class="staff-plus-h"></view>
             <view class="staff-plus-v"></view>
@@ -144,7 +144,7 @@
           <text class="action-arrow">›</text>
         </button>
 
-        <button class="action-button" bindtap="goStaffRedeemOrder">
+        <button class="action-button" hover-class="action-tile-hover" bindtap="goStaffRedeemOrder">
           <view class="action-icon redeem-icon">
             <view class="redeem-scan scan-a"></view>
             <view class="redeem-scan scan-b"></view>
@@ -157,7 +157,7 @@
           <text class="action-arrow">›</text>
         </button>
 
-        <button class="action-button" bindtap="goStaffWorkbench">
+        <button class="action-button" hover-class="action-tile-hover" bindtap="goStaffWorkbench">
           <view class="action-icon workbench-icon">
             <view class="workbench-line workbench-a"></view>
             <view class="workbench-line workbench-b"></view>
@@ -170,7 +170,7 @@
           <text class="action-arrow">›</text>
         </button>
 
-        <button class="action-button" bindtap="goStaffGoods">
+        <button class="action-button" hover-class="action-tile-hover" bindtap="goStaffGoods">
           <view class="action-icon admin-goods-icon">
             <view class="admin-shelf shelf-a"></view>
             <view class="admin-shelf shelf-b"></view>
@@ -188,7 +188,7 @@
     <block wx:if="{{user.is_team_leader || user.is_staff || user.is_admin}}">
       <view class="section-title">审批与冲正</view>
       <view class="action-grid">
-        <button wx:if="{{user.is_team_leader || user.is_admin}}" class="action-button" bindtap="goPointGrantApprovals">
+        <button wx:if="{{user.is_team_leader || user.is_admin}}" class="action-button" hover-class="action-tile-hover" bindtap="goPointGrantApprovals">
           <view class="action-icon adjust-icon">
             <text class="adjust-symbol">✓</text>
           </view>
@@ -199,7 +199,7 @@
           <text class="action-arrow">›</text>
         </button>
 
-        <button wx:if="{{user.is_staff || user.is_admin}}" class="action-button" bindtap="goPointCorrections">
+        <button wx:if="{{user.is_staff || user.is_admin}}" class="action-button" hover-class="action-tile-hover" bindtap="goPointCorrections">
           <view class="action-icon correction-icon"><text class="correction-symbol">↶</text></view>
           <view class="action-copy">
             <text class="action-title">积分冲正</text>
@@ -213,7 +213,7 @@
     <block wx:if="{{user.is_admin}}">
       <view class="section-title">事务管理</view>
       <view class="action-grid">
-        <button class="action-button" bindtap="goAdminGoods">
+        <button class="action-button" hover-class="action-tile-hover" bindtap="goAdminGoods">
           <view class="action-icon admin-goods-icon">
             <view class="admin-shelf shelf-a"></view>
             <view class="admin-shelf shelf-b"></view>
@@ -226,7 +226,7 @@
           <text class="action-arrow">›</text>
         </button>
 
-        <button class="action-button" bindtap="goAdminStaff">
+        <button class="action-button" hover-class="action-tile-hover" bindtap="goAdminStaff">
           <view class="action-icon profile-icon">
             <view class="person-head"></view>
             <view class="person-body"></view>
@@ -238,7 +238,7 @@
           <text class="action-arrow">›</text>
         </button>
 
-        <button class="action-button" bindtap="goAdminPoints">
+        <button class="action-button" hover-class="action-tile-hover" bindtap="goAdminPoints">
           <view class="action-icon adjust-icon">
             <text class="adjust-symbol">±</text>
           </view>
@@ -249,7 +249,7 @@
           <text class="action-arrow">›</text>
         </button>
 
-        <button class="action-button" bindtap="goAdminReport">
+        <button class="action-button" hover-class="action-tile-hover" bindtap="goAdminReport">
           <view class="action-icon report-icon">
             <view class="report-bar report-a"></view>
             <view class="report-bar report-b"></view>
@@ -262,7 +262,7 @@
           <text class="action-arrow">›</text>
         </button>
 
-        <button class="action-button" bindtap="goAdminOperations">
+        <button class="action-button" hover-class="action-tile-hover" bindtap="goAdminOperations">
           <view class="action-icon operations-icon">
             <view class="operations-line operations-a"></view>
             <view class="operations-line operations-b"></view>
@@ -279,7 +279,7 @@
 
     <view class="section-title">账户设置</view>
     <view class="action-grid">
-      <button class="action-button" bindtap="goProfile">
+      <button class="action-button" hover-class="action-tile-hover" bindtap="goProfile">
         <view class="action-icon profile-icon">
           <view class="person-head"></view>
           <view class="person-body"></view>
@@ -291,7 +291,7 @@
         <text class="action-arrow">›</text>
       </button>
 
-      <button class="action-button" bindtap="handleLogout">
+      <button class="action-button" hover-class="action-tile-hover" bindtap="handleLogout">
         <view class="action-icon logout-icon">
           <view class="door-line"></view>
           <view class="arrow-line">→</view>

@@ -52,6 +52,7 @@ function presentGoods(goods) {
       ? `前 ${item.purchase_limit_hours} 小时每人限购 ${item.purchase_limit_per_user}`
       : '不限购',
     status_text: item.status === 'on_sale' ? (schedule.isFuture(item.sale_starts_at) ? '定时上架' : '上架') : '下架',
+    status_class: item.status === 'on_sale' ? (schedule.isFuture(item.sale_starts_at) ? 'status-tag scheduled' : 'status-tag on-sale') : 'status-tag off-sale',
     sale_time_text: item.sale_starts_at ? `上架 ${schedule.format(item.sale_starts_at)}` : '立即上架',
     initial: (item.name || '商').slice(0, 1)
   }))
@@ -137,6 +138,9 @@ Page({
     groupForm: emptyGroupForm(),
     groupSubmitTitle: '新增团体',
     groupSaving: false,
+    activeSection: 'goods',
+    showGoodsForm: false,
+    showGroupForm: false,
     allGoods: [],
     goods: [],
     hasGoods: false,
@@ -258,6 +262,8 @@ Page({
       approvalEmptyText: '暂无待审批申请',
       selectedGroupLabel: '',
       groupIndex: 0,
+      showGoodsForm: false,
+      showGroupForm: false,
       groupForm: emptyGroupForm(),
       groupSubmitTitle: '新增团体',
       form: emptyGoodsForm(),
@@ -331,6 +337,33 @@ Page({
     })
   },
 
+  setSection(event) {
+    const section = event.currentTarget.dataset.section
+    if (section === 'goods' || section === 'approvals' || section === 'groups') {
+      this.setData({ activeSection: section })
+    }
+  },
+
+  openNewGoodsForm() {
+    this.resetForm()
+    this.setData({ activeSection: 'goods', showGoodsForm: true })
+  },
+
+  closeGoodsForm() {
+    this.resetForm()
+    this.setData({ showGoodsForm: false })
+  },
+
+  openNewGroupForm() {
+    this.resetGroupForm()
+    this.setData({ activeSection: 'groups', showGroupForm: true })
+  },
+
+  closeGroupForm() {
+    this.resetGroupForm()
+    this.setData({ showGroupForm: false })
+  },
+
   handleApprovalFilter(event) {
     const filter = event.currentTarget.dataset.status
     if (!approvalFilterOptions.some(item => item.value === filter)) {
@@ -369,12 +402,12 @@ Page({
         }, approvalView(requests, filter, page.counts || this.data.approvalCounts)))
       })
       .catch(err => {
-        if (version === this._approvalVersion) {
+        if (!this._unloaded && version === this._approvalVersion && (!err || err.code !== 'session_changed')) {
           this.showError(err, '商品审批记录加载失败')
         }
       })
       .finally(() => {
-        if (version === this._approvalVersion) {
+        if (!this._unloaded && version === this._approvalVersion) {
           this.setData({ approvalLoadingMore: false })
         }
       })
@@ -434,13 +467,21 @@ Page({
       : adminGoods.createGroup(payload)
     action
       .then(() => {
+        if (this._unloaded) return null
         wx.showToast({ title: form.id ? '团体已保存' : '团体已新增', icon: 'success' })
         this.resetGroupForm()
+        this.setData({ showGroupForm: false })
         return this.loadAgencyData(agency.agency_id)
       })
-      .catch(err => this.showError(err, '团体保存失败'))
+      .catch(err => {
+        if (!this._unloaded && (!err || err.code !== 'session_changed')) {
+          this.showError(err, '团体保存失败')
+        }
+      })
       .finally(() => {
-        this.setData({ groupSaving: false })
+        if (!this._unloaded) {
+          this.setData({ groupSaving: false })
+        }
       })
   },
 
@@ -475,6 +516,8 @@ Page({
       return
     }
     this.setData({
+      activeSection: 'groups',
+      showGroupForm: true,
       groupForm: {
         id: group.id,
         name: group.name,
@@ -522,12 +565,19 @@ Page({
           })
         action
           .then(() => {
+            if (this._unloaded) return null
             wx.showToast({ title: disabling ? '团体已停用' : '团体已启用', icon: 'success' })
             this.resetGroupForm()
             return this.loadAgencyData(agency.agency_id)
           })
-          .catch(err => this.showError(err, disabling ? '停用失败' : '启用失败'))
-          .finally(() => this.setData({ groupSaving: false }))
+          .catch(err => {
+            if (!this._unloaded && (!err || err.code !== 'session_changed')) {
+              this.showError(err, disabling ? '停用失败' : '启用失败')
+            }
+          })
+          .finally(() => {
+            if (!this._unloaded) this.setData({ groupSaving: false })
+          })
       }
     })
   },
@@ -588,6 +638,10 @@ Page({
     }
     if (!form.name.trim()) {
       wx.showToast({ title: '请输入商品名称', icon: 'none' })
+      return
+    }
+    if (String(form.stock).trim() === '') {
+      wx.showToast({ title: '请输入商品库存', icon: 'none' })
       return
     }
 
@@ -658,7 +712,7 @@ Page({
         }
         if (this._unloaded) return null
         wx.showToast({ title: form.id ? '已保存' : '已新增', icon: 'success' })
-        this.setData({ pendingAdminGoodsRequest: null })
+        this.setData({ pendingAdminGoodsRequest: null, showGoodsForm: false })
         this.resetForm()
         return this.loadAgencyData(agency.agency_id)
       })
@@ -687,11 +741,13 @@ Page({
     const groupIndex = this.data.productGroups.findIndex(group => group.id === item.group_id)
     const group = groupIndex >= 0 ? this.data.productGroups[groupIndex] : null
     if (!group) {
-      wx.showToast({ title: '原团体已停用，请先启用该团体后再修改', icon: 'none' })
+      wx.showToast({ title: '原团体已停用，仅支持下架或先启用团体', icon: 'none' })
     }
     const statusIndex = item.status === 'off_sale' ? 1 : 0
     const scheduleForm = schedule.toForm(item.sale_starts_at)
     this.setData({
+      activeSection: 'goods',
+      showGoodsForm: true,
       groupIndex: groupIndex >= 0 ? groupIndex : 0,
       selectedGroupLabel: group ? group.name : (item.group_name || '已停用团体'),
       statusIndex,
@@ -740,11 +796,22 @@ Page({
         this.setData({ saving: true, error: '' })
         adminGoods.deleteGoods(id)
           .then(() => {
+            if (this._unloaded) return null
+            if (this.data.form && this.data.form.id === id) {
+              this.resetForm()
+              this.setData({ showGoodsForm: false })
+            }
             wx.showToast({ title: '已删除', icon: 'success' })
             return this.loadAgencyData(agency.agency_id)
           })
-          .catch(err => this.showError(err, '删除失败'))
-          .finally(() => this.setData({ saving: false }))
+          .catch(err => {
+            if (!this._unloaded && (!err || err.code !== 'session_changed')) {
+              this.showError(err, '删除失败')
+            }
+          })
+          .finally(() => {
+            if (!this._unloaded) this.setData({ saving: false })
+          })
       }
     })
   },

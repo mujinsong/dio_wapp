@@ -24,20 +24,21 @@
   line-height: 1.15;
 }
 
-.refresh-button {
+button.refresh-button {
+  flex-shrink: 0;
   width: 72rpx;
   height: 72rpx;
   margin: 0;
   padding: 0;
+  border: 1rpx solid #e5eaf2;
   border-radius: 50%;
   background: #ffffff;
   color: #172033;
-  line-height: 72rpx;
+  line-height: 70rpx;
 }
 
-.refresh-button::after {
-  border-color: #e5eaf2;
-  border-radius: 50%;
+button.refresh-button::after {
+  border: 0;
 }
 
 .refresh-button text {
@@ -56,7 +57,7 @@
   padding: 2rpx 2rpx 6rpx;
 }
 
-.status-tab {
+button.status-tab {
   width: auto;
   height: 62rpx;
   margin: 0;
@@ -70,11 +71,11 @@
   line-height: 60rpx;
 }
 
-.status-tab::after {
+button.status-tab::after {
   border: 0;
 }
 
-.status-tab.active {
+button.status-tab.active {
   border-color: #172033;
   background: #172033;
   color: #f7c948;
@@ -207,7 +208,44 @@
   font-size: 23rpx;
   text-align: center;
 }
-.pending-exchanges { margin-top: 24rpx; border-top: 1rpx solid #dce2ea; padding-top: 24rpx; }
-.pending-title { font-size: 28rpx; font-weight: 600; }
-.pending-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16rpx; padding: 16rpx 0; font-size: 25rpx; }
-.pending-row button { flex: 0 0 auto; width: auto; margin: 0; padding: 0 20rpx; font-size: 25rpx; }
+.pending-exchanges {
+  margin-top: 24rpx;
+  border: 1rpx solid #f3d69b;
+  border-left: 8rpx solid #f7c948;
+  border-radius: 8rpx;
+  background: #fffcf2;
+  padding: 24rpx;
+}
+.pending-title {
+  color: #8a5a00;
+  font-size: 26rpx;
+  font-weight: 800;
+  margin-bottom: 8rpx;
+}
+.pending-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 14rpx 0;
+  border-top: 1rpx solid #f5e6c4;
+  color: #344054;
+  font-size: 25rpx;
+}
+button.pending-action-btn {
+  flex: 0 0 auto;
+  width: auto;
+  height: 60rpx;
+  margin: 0;
+  padding: 0 22rpx;
+  border-radius: 8rpx;
+  background: #172033;
+  color: #ffffff;
+  font-size: 23rpx;
+  font-weight: 800;
+  line-height: 60rpx;
+}
+button.pending-action-btn::after {
+  border: 0;
+}

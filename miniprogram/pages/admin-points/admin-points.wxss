@@ -9,10 +9,18 @@
   gap: 24rpx;
 }
 
-.page-title {
-  color: #172033;
-  font-size: 38rpx;
+.eyebrow {
+  color: #c04736;
+  font-size: 22rpx;
   font-weight: 900;
+}
+
+.page-title {
+  margin-top: 8rpx;
+  color: #172033;
+  font-size: 44rpx;
+  font-weight: 900;
+  line-height: 1.15;
 }
 
 .page-subtitle {
@@ -23,9 +31,14 @@
 
 .agency-name,
 .agency-picker {
+  flex: 0 0 auto;
   max-width: 240rpx;
-  color: #2f6fbd;
-  font-size: 24rpx;
+  border: 1rpx solid #dde3ec;
+  border-radius: 8rpx;
+  background: #ffffff;
+  padding: 10rpx 16rpx;
+  color: #15736d;
+  font-size: 23rpx;
   font-weight: 800;
   text-align: right;
   overflow-wrap: anywhere;
@@ -55,20 +68,23 @@
   padding: 0 24rpx;
 }
 
-.search-button {
+button.search-button {
   width: 150rpx;
+  min-width: 0;
   height: 80rpx;
   margin: 0;
+  padding: 0;
   border-radius: 8rpx;
-  background: #111827;
+  background: #172033;
   color: #ffffff;
   font-size: 27rpx;
+  font-weight: 800;
   line-height: 80rpx;
 }
 
-.search-button::after,
-.mode-option::after,
-.submit-button::after {
+button.search-button::after,
+button.mode-option::after,
+button.submit-button::after {
   border: 0;
 }
 
@@ -137,30 +153,32 @@
   padding: 6rpx;
 }
 
-.mode-option {
+button.mode-option {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
   height: 68rpx;
   margin: 0;
+  padding: 0;
   border-radius: 6rpx;
   background: transparent;
   color: #667085;
   font-size: 26rpx;
+  font-weight: 700;
   line-height: 68rpx;
 }
 
-.mode-option.active {
+button.mode-option.active {
   background: #ffffff;
   color: #172033;
   font-weight: 900;
 }
 
-.mode-option.active.add {
+button.mode-option.active.add {
   color: #15736d;
 }
 
-.mode-option.active.deduct {
+button.mode-option.active.deduct {
   color: #b42318;
 }
 
@@ -189,11 +207,13 @@
   line-height: 1.5;
 }
 
-.submit-button {
+button.submit-button {
   width: 100%;
+  min-width: 0;
   box-sizing: border-box;
   height: 84rpx;
-  margin-top: 24rpx;
+  margin: 24rpx 0 0;
+  padding: 0;
   border-radius: 8rpx;
   background: #15736d;
   color: #ffffff;
@@ -202,8 +222,12 @@
   line-height: 84rpx;
 }
 
-.submit-button.deduct {
+button.submit-button.deduct {
   background: #b42318;
+}
+
+button.load-more-btn {
+  margin-top: 20rpx;
 }
 
 .history-list {

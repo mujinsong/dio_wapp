@@ -29,7 +29,10 @@
         <view class="ledger-balance">{{item.balance_text}}</view>
       </view>
     </view>
-    <view class="load-state">{{loadingMore ? '正在加载' : (hasMore ? '继续上拉加载' : '已显示全部记录')}}</view>
+    <view wx:if="{{hasMore && !loadingMore}}" class="load-more-wrap">
+      <button class="secondary-button load-more-btn" bindtap="loadMore">加载更多记录</button>
+    </view>
+    <view wx:else class="load-state">{{loadingMore ? '正在加载' : '已显示全部记录'}}</view>
   </view>
 
   <view wx:elif="{{error && !items.length}}" class="state-panel">
@@ -40,7 +43,8 @@
 
   <view wx:else class="state-panel">
     <view class="state-title">{{filter === 'all' ? '暂无积分变动' : '当前筛选下暂无记录'}}</view>
-    <view class="state-copy">{{filter === 'all' ? '积分入账、兑换和退款记录会显示在这里' : (hasMore ? '可继续上拉加载更多历史记录' : '试试切换其它筛选条件')}}</view>
+    <view class="state-copy">{{filter === 'all' ? '积分入账、兑换和退款记录会显示在这里' : (hasMore ? '当前已加载记录中无此类变动，点击继续加载历史记录' : '试试切换其它筛选条件')}}</view>
+    <button wx:if="{{filter !== 'all' && hasMore}}" class="secondary-button load-more-btn" loading="{{loadingMore}}" disabled="{{loadingMore}}" bindtap="loadMore">加载更多历史记录</button>
   </view>
 
   <view wx:if="{{error && items.length}}" class="error">{{error}}</view>

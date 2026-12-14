@@ -48,6 +48,7 @@ function presentGoods(items) {
     price_text: `${item.price_points} PTS`,
     stock_text: `库存 ${item.stock}`,
     status_text: item.status === 'on_sale' ? (schedule.isFuture(item.sale_starts_at) ? '定时上架' : '上架') : '下架',
+    status_class: item.status === 'on_sale' ? (schedule.isFuture(item.sale_starts_at) ? 'goods-status scheduled' : 'goods-status on-sale') : 'goods-status off-sale',
     sale_time_text: item.sale_starts_at ? `上架 ${schedule.format(item.sale_starts_at)}` : '立即上架',
     limit_text: item.purchase_limit_per_user > 0 && item.purchase_limit_hours > 0
       ? `前 ${item.purchase_limit_hours} 小时限购 ${item.purchase_limit_per_user}`
@@ -118,6 +119,7 @@ Page({
     requestSectionNote: '仅显示你在当前团体提交的申请',
     goods: [],
     hasGoods: false,
+    activeSection: 'goods',
     requests: [],
     hasRequests: false,
     requestFilter: 'pending',
@@ -171,15 +173,28 @@ Page({
         let groupIndex = previousGroupId
           ? staffGroups.findIndex(group => group.group_id === previousGroupId)
           : 0
+        const lostPreviousGroup = Boolean(previousGroupId && groupIndex < 0)
         if (groupIndex < 0) groupIndex = 0
         const selected = staffGroups[groupIndex]
+        if (lostPreviousGroup && this.data.form && this.data.form.id > 0) {
+          this.resetForm()
+        }
+        const editingSameGroup = Boolean(
+          !lostPreviousGroup &&
+          this.data.form && this.data.form.id > 0 &&
+          previousGroupId && selected && selected.group_id === previousGroupId
+        )
+        const mode = groupMode(selected)
+        if (editingSameGroup) {
+          mode.submitTitle = mode.isTeamLeader ? '直接保存修改' : '提交修改申请'
+        }
         this.setData(Object.assign({
           staffGroups,
           groupIndex,
           selectedGroupLabel: selected ? selected.group_name : '',
           hasStaffGroups: staffGroups.length > 0,
           currentUserId: user.id || 0
-        }, groupMode(selected)))
+        }, mode))
         return selected ? this.loadGroupData(selected.group_id, selected.member_role === 'team_leader', user.id || 0) : null
       })
       .catch(err => {
@@ -221,7 +236,7 @@ Page({
         })
       })
       .catch(err => {
-        if (this.groupLoadVersion === loadVersion) {
+        if (this.groupLoadVersion === loadVersion && (!err || err.code !== 'session_changed')) {
           this.showError(err, '商品申请数据加载失败')
         }
       })
@@ -259,7 +274,7 @@ Page({
         })
       })
       .catch(err => {
-        if (this.groupLoadVersion === loadVersion) {
+        if (this.groupLoadVersion === loadVersion && (!err || err.code !== 'session_changed')) {
           this.showError(err, '加载更多申请失败')
         }
       })
@@ -268,6 +283,21 @@ Page({
           this.setData({ requestLoadingMore: false })
         }
       })
+  },
+
+  setSection(event) {
+    const section = event.currentTarget.dataset.section
+    if (section === 'goods' || section === 'form' || section === 'requests') {
+      this.setData({ activeSection: section })
+    }
+  },
+
+  startCreateGoods() {
+    this.resetForm()
+    this.setData({ activeSection: 'form' })
+    if (wx.pageScrollTo) {
+      wx.pageScrollTo({ scrollTop: 0, duration: 200 })
+    }
   },
 
   handleRequestFilter(event) {
@@ -343,6 +373,10 @@ Page({
       wx.showToast({ title: '请输入商品名称', icon: 'none' })
       return
     }
+    if (String(form.stock).trim() === '') {
+      wx.showToast({ title: '请输入商品库存', icon: 'none' })
+      return
+    }
     const saleStartsAt = schedule.toISO(form)
     if (form.schedule_enabled && !saleStartsAt) {
       wx.showToast({ title: '请选择正确上架时间', icon: 'none' })
@@ -394,7 +428,10 @@ Page({
         operationRequest.clear('staff_goods', operation.id, true)
         if (this._unloaded) return null
         wx.showToast({ title: request.request_status === 'approved' ? '已直接生效' : '已提交审批', icon: 'success' })
-        this.setData({ pendingGoodsRequest: null })
+        this.setData({
+          pendingGoodsRequest: null,
+          activeSection: request.request_status === 'approved' ? 'goods' : 'requests'
+        })
         this.resetForm()
         return this.loadGroupData(group.group_id, this.data.isTeamLeader, this.data.currentUserId)
       })
@@ -432,6 +469,7 @@ Page({
         sort: String(item.sort || 0),
         status: item.status
       }, schedule.toForm(item.sale_starts_at)),
+      activeSection: 'form',
       statusIndex,
       selectedStatusLabel: statusOptions[statusIndex].label,
       submitTitle: this.data.isTeamLeader ? '直接保存修改' : '提交修改申请'
@@ -506,9 +544,15 @@ Page({
     if (!item || !item.can_review || this.data.saving) {
       return
     }
+    let effectText = `批准后「${item.name_text}」将立即生效。`
+    if (item.action === 'delete') {
+      effectText = `批准后「${item.name_text}」将被删除。`
+    } else if (schedule.isFuture(item.sale_starts_at)) {
+      effectText = `批准后「${item.name_text}」将在 ${schedule.format(item.sale_starts_at)} 上架。`
+    }
     wx.showModal({
       title: '批准商品申请',
-      content: `批准后「${item.name_text}」将立即生效。`,
+      content: effectText,
       confirmText: '批准',
       confirmColor: '#207f79',
       success: res => {

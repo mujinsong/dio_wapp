@@ -1,13 +1,13 @@
 page {
   min-height: 100vh;
-  background: #f5f7fb;
+  background: #f7f8fb;
   color: #172033;
   font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
 }
 
 .page {
   min-height: 100vh;
-  padding: 32rpx;
+  padding: 32rpx 32rpx calc(48rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
 }
 
@@ -22,24 +22,111 @@ page {
   color: #667085;
 }
 
-.primary-button {
-  width: 100%;
-  box-sizing: border-box;
-  height: 88rpx;
-  line-height: 88rpx;
-  border-radius: 8rpx;
-  background: #111827;
-  color: #ffffff;
-  font-size: 30rpx;
+button::after {
+  border: 0;
 }
 
-.secondary-button {
+button.primary-button {
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 88rpx;
+  margin: 0;
+  padding: 0;
+  border-radius: 8rpx;
+  background: #172033;
+  color: #ffffff;
+  font-size: 30rpx;
+  font-weight: 800;
+  line-height: 88rpx;
+}
+
+button.secondary-button {
+  width: 100%;
+  min-width: 0;
   box-sizing: border-box;
   height: 80rpx;
-  line-height: 80rpx;
+  margin: 0;
+  padding: 0;
   border-radius: 8rpx;
   background: #eef2f7;
   color: #172033;
   font-size: 28rpx;
+  font-weight: 800;
+  line-height: 80rpx;
+}
+
+button.retry-button-inline {
+  margin-top: 20rpx;
+}
+
+.dio-hover {
+  opacity: 0.78;
+}
+
+.dio-card-hover {
+  border-color: #cbd3df;
+  background: #fbfcfd;
+}
+
+.load-state {
+  padding: 22rpx 0 8rpx;
+  color: #8a94a5;
+  font-size: 23rpx;
+  text-align: center;
+}
+
+.workspace-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8rpx;
+  margin-bottom: 24rpx;
+  padding: 6rpx;
+  border: 1rpx solid #e5eaf2;
+  border-radius: 10rpx;
+  background: #e9edf3;
+}
+
+.workspace-tabs.two-tabs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+button.workspace-tab {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 68rpx;
+  margin: 0;
+  padding: 0 10rpx;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  border-radius: 8rpx;
+  background: transparent;
+  color: #667085;
+  font-size: 24rpx;
+  font-weight: 800;
+  line-height: 1;
+}
+
+button.workspace-tab.active {
+  background: #ffffff;
+  color: #172033;
+  box-shadow: 0 4rpx 12rpx rgba(23, 32, 51, 0.06);
+}
+
+.workspace-tab-badge {
+  display: inline-flex;
+  min-width: 34rpx;
+  height: 34rpx;
+  padding: 0 8rpx;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999rpx;
+  background: #ef5b5b;
+  color: #ffffff;
+  font-size: 19rpx;
+  font-weight: 900;
 }

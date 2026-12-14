@@ -175,7 +175,7 @@ Page({
 
   setTab(event) {
     const activeTab = event.currentTarget.dataset.tab
-    if (activeTab !== 'mine' && activeTab !== 'review') {
+    if ((activeTab !== 'mine' && activeTab !== 'review') || (activeTab === this.data.activeTab && !this.data.error)) {
       return
     }
     this.setData({ activeTab, error: '' })
@@ -268,6 +268,9 @@ Page({
   },
 
   performSubmit(source, reason) {
+    if (this.data.submitting || this._unloaded) {
+      return
+    }
     const payload = { original_grant_request_id: source.id, reason }
     const operation = operationRequest.resolve('point_correction', this.data.pendingSubmit, payload, true)
     this.setData({ submitting: true, error: '', pendingSubmit: operation })
@@ -341,18 +344,27 @@ Page({
   },
 
   performReview(id, approve, remark) {
-    if (this.data.reviewingId) {
+    if (this.data.reviewingId || this._unloaded) {
       return
     }
     this.setData({ reviewingId: id, error: '' })
     const action = approve ? corrections.approve(id, remark) : corrections.reject(id, remark)
     action
       .then(() => {
+        if (this._unloaded) return null
         wx.showToast({ title: approve ? '积分已冲正' : '申请已驳回', icon: approve ? 'success' : 'none' })
         return this.loadCurrent()
       })
-      .catch(err => this.showError(err, approve ? '冲正审批失败' : '驳回失败'))
-      .finally(() => this.setData({ reviewingId: 0 }))
+      .catch(err => {
+        if (!this._unloaded && (!err || err.code !== 'session_changed')) {
+          this.showError(err, approve ? '冲正审批失败' : '驳回失败')
+        }
+      })
+      .finally(() => {
+        if (!this._unloaded) {
+          this.setData({ reviewingId: 0 })
+        }
+      })
   },
 
   showError(err, fallback) {

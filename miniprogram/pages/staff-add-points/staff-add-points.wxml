@@ -30,7 +30,7 @@
     <view class="field">
       <view class="label">用户二维码</view>
       <view class="scan-row">
-        <input class="input token-input" value="{{rawScanText}}" maxlength="128" placeholder="扫码后自动填入" bindinput="handleTokenInput" />
+        <input class="input token-input" value="{{rawScanText}}" maxlength="128" placeholder="扫码后自动填入" placeholder-style="color: #98a2b3;" bindinput="handleTokenInput" />
         <button class="small-button" disabled="{{loading}}" bindtap="scanCode">扫码</button>
       </view>
     </view>
@@ -38,10 +38,10 @@
     <view class="field">
       <view class="label">积分方式</view>
       <view class="mode-switch">
-        <view class="mode-option {{pointMode === 'quick' ? 'active' : ''}}" data-mode="quick" bindtap="handleModeChange">
+        <view class="mode-option {{pointMode === 'quick' ? 'active' : ''}}" hover-class="dio-hover" data-mode="quick" bindtap="handleModeChange">
           购券快速积分
         </view>
-        <view class="mode-option {{pointMode === 'manual' ? 'active' : ''}}" data-mode="manual" bindtap="handleModeChange">
+        <view class="mode-option {{pointMode === 'manual' ? 'active' : ''}}" hover-class="dio-hover" data-mode="manual" bindtap="handleModeChange">
           手动输入积分
         </view>
       </view>
@@ -51,11 +51,11 @@
       <view class="quick-fields">
         <view class="field quick-field">
           <view class="label">单张面额（元）</view>
-          <input class="input point-input" type="number" maxlength="6" value="{{ticketPrice}}" placeholder="例如 60" bindinput="handleTicketPriceInput" />
+          <input class="input point-input" type="number" maxlength="6" value="{{ticketPrice}}" placeholder="例如 60" placeholder-style="color: #98a2b3;" bindinput="handleTicketPriceInput" />
         </view>
         <view class="field quick-field">
           <view class="label">购买张数</view>
-          <input class="input point-input" type="number" maxlength="6" value="{{ticketCount}}" placeholder="例如 2" bindinput="handleTicketCountInput" />
+          <input class="input point-input" type="number" maxlength="6" value="{{ticketCount}}" placeholder="例如 2" placeholder-style="color: #98a2b3;" bindinput="handleTicketCountInput" />
         </view>
       </view>
       <view class="count-presets">
@@ -84,12 +84,12 @@
 
     <view wx:else class="field">
       <view class="label">增加积分</view>
-      <input class="input point-input" type="number" maxlength="6" value="{{pointValue}}" placeholder="例如 10" bindinput="handlePointInput" />
+      <input class="input point-input" type="number" maxlength="6" value="{{pointValue}}" placeholder="例如 10" placeholder-style="color: #98a2b3;" bindinput="handlePointInput" />
     </view>
 
     <view class="field">
       <view class="label">备注</view>
-      <textarea class="textarea" value="{{remark}}" maxlength="400" placeholder="{{pointMode === 'quick' ? '可选，购券金额和张数会自动记录' : '例如 7月现场消费 / 入场奖励'}}" bindinput="handleRemarkInput"></textarea>
+      <textarea class="textarea" value="{{remark}}" maxlength="400" placeholder="{{pointMode === 'quick' ? '可选，购券金额和张数会自动记录' : '例如 7月现场消费 / 入场奖励'}}" placeholder-style="color: #98a2b3;" bindinput="handleRemarkInput"></textarea>
     </view>
 
     <button class="primary-button submit-button" loading="{{loading}}" disabled="{{loading}}" bindtap="submit">

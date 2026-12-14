@@ -16,12 +16,8 @@ const DEFINITIVE_EXCHANGE_REJECTIONS = [
   'goods_group_unavailable',
   'purchase_limit_reached',
   'insufficient_points',
-  'exchange_busy',
   'user_not_found',
-  'user_disabled',
-  'missing_token',
-  'invalid_token',
-  'rate_limited'
+  'user_disabled'
 ]
 
 function formatShortTime(raw) {
@@ -44,7 +40,7 @@ function presentGoods(goods, balance) {
     const limitEndsText = limitActive && item.purchase_limit_ends_at ? formatShortTime(item.purchase_limit_ends_at) : ''
     return Object.assign({}, item, {
       initial: (item.name || '兑').slice(0, 1),
-      has_image: !!item.image_url,
+      has_image: Boolean(item.image_url && !item.image_failed),
       low_stock: lowStock,
       stock_text: soldOut ? '已兑完' : (lowStock ? `仅剩 ${item.stock} 件` : `剩余 ${item.stock}`),
       stock_class: lowStock ? 'stock-low' : '',
@@ -226,6 +222,14 @@ Page({
       return
     }
     wx.navigateTo({ url: `/pages/goods-detail/goods-detail?id=${goodsId}` })
+  },
+
+  handleImageError(event) {
+    const goodsId = Number(event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.goodsId)
+    if (!goodsId) return
+    const allGoods = (this.data.allGoods || []).map(item => item.id === goodsId ? Object.assign({}, item, { image_failed: true }) : item)
+    const goods = (this.data.goods || []).map(item => item.id === goodsId ? Object.assign({}, item, { has_image: false, image_failed: true }) : item)
+    this.setData({ allGoods, goods })
   },
 
   exchange(event) {

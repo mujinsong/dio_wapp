@@ -24,7 +24,8 @@
   line-height: 1.15;
 }
 
-.scan-button {
+button.scan-button {
+  flex-shrink: 0;
   position: relative;
   width: 84rpx;
   height: 84rpx;
@@ -34,7 +35,7 @@
   background: #172033;
 }
 
-.scan-button::after {
+button.scan-button::after {
   border: 0;
 }
 
@@ -114,7 +115,7 @@
   flex: 1;
 }
 
-.small-button {
+button.small-button {
   width: 138rpx;
   height: 88rpx;
   margin: 0;
@@ -127,11 +128,11 @@
   line-height: 88rpx;
 }
 
-.small-button::after {
+button.small-button::after {
   border: 0;
 }
 
-.submit-button {
+button.submit-button {
   margin-top: 34rpx;
 }
 
@@ -143,7 +144,7 @@
 .result-panel::before {
   display: block;
   height: 10rpx;
-  background: linear-gradient(90deg, #f7c948 0 42%, #ef5b5b 42% 72%, #2f9c95 72% 100%);
+  background: linear-gradient(90deg, #f7c948 0%, #f7c948 42%, #ef5b5b 42%, #ef5b5b 72%, #2f9c95 72%, #2f9c95 100%);
   content: "";
 }
 

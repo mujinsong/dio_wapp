@@ -45,6 +45,7 @@ Page({
     selectedFilterLabel: '全部团队',
     memberKeyword: '',
     memberStatusFilter: 'all',
+    activeSection: 'members',
     members: [],
     visibleMembers: [],
     hasVisibleMembers: false,
@@ -157,6 +158,26 @@ Page({
       })
   },
 
+  setSection(event) {
+    const section = event.currentTarget.dataset.section
+    if (section === 'members' || section === 'form') {
+      this.setData({ activeSection: section })
+    }
+  },
+
+  startAddMember() {
+    this.resetForm()
+    this.setData({ activeSection: 'form' })
+    if (typeof wx.pageScrollTo === 'function') {
+      wx.pageScrollTo({ scrollTop: 0, duration: 200 })
+    }
+  },
+
+  cancelForm() {
+    this.resetForm()
+    this.setData({ activeSection: 'members' })
+  },
+
   applyFilter() {
     const option = this.data.filterOptions[this.data.filterGroupIndex]
     const groupId = option ? option.id : 0
@@ -258,6 +279,7 @@ Page({
         if (this._unloaded) return null
         wx.showToast({ title: isEditing ? '已保存' : '已添加', icon: 'success' })
         this.resetForm()
+        this.setData({ activeSection: 'members' })
         return this.loadData(this.data.agencyId)
       })
       .catch(err => {
@@ -278,6 +300,7 @@ Page({
     const groupIndex = this.data.activeGroups.findIndex(group => group.id === member.group_id)
     const roleIndex = roleOptions.findIndex(role => role.value === member.role)
     this.setData({
+      activeSection: 'form',
       editingMemberId: member.id,
       editingGroupId: member.group_id,
       editingMemberStatus: member.status,
@@ -345,6 +368,9 @@ Page({
   },
 
   updateMember(member, changes) {
+    if (this.data.saving || this._unloaded) {
+      return
+    }
     const payload = {
       role: changes.role || member.role,
       status: changes.status || member.status,
@@ -355,22 +381,45 @@ Page({
     this.setData({ saving: true, error: '' })
     adminStaff.update(member.id, payload)
       .then(() => {
+        if (this._unloaded) return null
+        if (this.data.editingMemberId === member.id) {
+          this.resetForm()
+        }
         wx.showToast({ title: '已更新', icon: 'success' })
         return this.loadData(this.data.agencyId)
       })
-      .catch(err => this.showError(err, '更新成员失败'))
-      .finally(() => this.setData({ saving: false }))
+      .catch(err => {
+        if (!this._unloaded && (!err || err.code !== 'session_changed')) {
+          this.showError(err, '更新成员失败')
+        }
+      })
+      .finally(() => {
+        if (!this._unloaded) this.setData({ saving: false })
+      })
   },
 
   disableMember(member) {
+    if (this.data.saving || this._unloaded) {
+      return
+    }
     this.setData({ saving: true, error: '' })
     adminStaff.disable(member.id)
       .then(() => {
+        if (this._unloaded) return null
+        if (this.data.editingMemberId === member.id) {
+          this.resetForm()
+        }
         wx.showToast({ title: '已停用', icon: 'success' })
         return this.loadData(this.data.agencyId)
       })
-      .catch(err => this.showError(err, '停用成员失败'))
-      .finally(() => this.setData({ saving: false }))
+      .catch(err => {
+        if (!this._unloaded && (!err || err.code !== 'session_changed')) {
+          this.showError(err, '停用成员失败')
+        }
+      })
+      .finally(() => {
+        if (!this._unloaded) this.setData({ saving: false })
+      })
   },
 
   findMember(event) {

@@ -99,9 +99,11 @@ Page({
   },
 
   loadAdmin() {
+    const version = this._adminVersion = (this._adminVersion || 0) + 1
     this.setData({ loading: true, error: '' })
     return auth.me()
       .then(user => {
+        if (this._unloaded || version !== this._adminVersion) return null
         const agencies = Array.isArray(user.admin_agencies) ? user.admin_agencies : []
         const agency = agencies[this.data.agencyIndex] || agencies[0]
         this.setData({
@@ -115,9 +117,18 @@ Page({
           this._initialUserId = 0
           return this.loadTarget(userId)
         }
+        return null
       })
-      .catch(err => this.showError(err, '管理员权限加载失败'))
-      .finally(() => this.setData({ loading: false }))
+      .catch(err => {
+        if (!this._unloaded && version === this._adminVersion && (!err || err.code !== 'session_changed')) {
+          this.showError(err, '管理员权限加载失败')
+        }
+      })
+      .finally(() => {
+        if (!this._unloaded && version === this._adminVersion) {
+          this.setData({ loading: false })
+        }
+      })
   },
 
   handleAgencyChange(event) {
@@ -291,6 +302,7 @@ Page({
 
   onUnload() {
     this._unloaded = true
+    this._adminVersion = (this._adminVersion || 0) + 1
     this._targetVersion = (this._targetVersion || 0) + 1
   },
 

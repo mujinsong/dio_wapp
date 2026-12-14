@@ -15,12 +15,8 @@ const DEFINITIVE_EXCHANGE_REJECTIONS = [
   'goods_group_unavailable',
   'purchase_limit_reached',
   'insufficient_points',
-  'exchange_busy',
   'user_not_found',
-  'user_disabled',
-  'missing_token',
-  'invalid_token',
-  'rate_limited'
+  'user_disabled'
 ]
 
 function formatShortTime(raw) {
@@ -256,11 +252,27 @@ Page({
       })
   },
 
+  handleImageError() {
+    if (!this.data.goods) return
+    this.setData({ goods: Object.assign({}, this.data.goods, { has_image: false }) })
+  },
+
   retry() {
     this.loadDetail()
   },
 
   goBack() {
-    wx.navigateBack()
+    const fallback = () => {
+      if (typeof wx.reLaunch === 'function') {
+        wx.reLaunch({ url: '/pages/shop/shop' })
+      } else if (typeof wx.redirectTo === 'function') {
+        wx.redirectTo({ url: '/pages/shop/shop' })
+      }
+    }
+    if (typeof getCurrentPages === 'function' && getCurrentPages().length > 1) {
+      wx.navigateBack({ fail: fallback })
+      return
+    }
+    fallback()
   }
 })

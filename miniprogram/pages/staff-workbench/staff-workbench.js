@@ -90,6 +90,7 @@ Page({
 
   onUnload() {
     this._unloaded = true
+    this._identityVersion = (this._identityVersion || 0) + 1
     this._loadVersion = (this._loadVersion || 0) + 1
   },
 
@@ -105,18 +106,29 @@ Page({
   },
 
   loadIdentity() {
+    const version = this._identityVersion = (this._identityVersion || 0) + 1
+    let startedWorkbench = false
     this.setData({ loading: true, error: '' })
     return auth.me()
       .then(user => {
+        if (this._unloaded || version !== this._identityVersion) return null
         const groups = Array.isArray(user.staff_groups) ? user.staff_groups : []
         if (!groups.length) {
           throw new Error('当前账号没有工作人员权限')
         }
         this.setGroup(groups, 0)
+        startedWorkbench = true
         return this.loadWorkbench()
       })
-      .catch(err => this.showError(err, '工作人员信息加载失败'))
-      .finally(() => this.setData({ loading: false, loaded: true }))
+      .catch(err => {
+        if (this._unloaded || version !== this._identityVersion || (err && err.code === 'session_changed')) return
+        this.showError(err, '工作人员信息加载失败')
+      })
+      .finally(() => {
+        if (!this._unloaded && version === this._identityVersion && !startedWorkbench) {
+          this.setData({ loading: false, loaded: true })
+        }
+      })
   },
 
   setGroup(groups, index) {
@@ -186,7 +198,7 @@ Page({
       })
       .finally(() => {
         if (!this._unloaded && version === this._loadVersion) {
-          this.setData({ loading: false })
+          this.setData({ loading: false, loaded: true })
         }
       })
   },
