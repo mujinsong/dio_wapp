@@ -105,9 +105,11 @@ func TestMaintenanceCleanupRetainsIdempotencyKeys(t *testing.T) {
 	now := time.Now()
 	oldToken := model.IdentityQRToken{TokenHash: "old_token", UserID: 1, ExpiresAt: now.Add(-time.Hour)}
 	newToken := model.IdentityQRToken{TokenHash: "new_token", UserID: 1, ExpiresAt: now.Add(time.Hour)}
+	oldWebTicket := model.WebLoginTicket{TicketHash: "old_web_t", QRTokenHash: "old_web_q", Status: model.WebLoginStatusPending, ExpiresAt: now.Add(-time.Hour)}
+	newWebTicket := model.WebLoginTicket{TicketHash: "new_web_t", QRTokenHash: "new_web_q", Status: model.WebLoginStatusPending, ExpiresAt: now.Add(time.Hour)}
 	oldRequest := model.IdempotencyRecord{ActorID: 1, Operation: "test", RequestID: "old_request", RequestHash: "old", ResponseJSON: "{}", CreatedAt: now.Add(-8 * 24 * time.Hour)}
 	newRequest := model.IdempotencyRecord{ActorID: 1, Operation: "test", RequestID: "new_request", RequestHash: "new", ResponseJSON: "{}", CreatedAt: now.Add(-time.Hour)}
-	for _, value := range []any{&oldToken, &newToken, &oldRequest, &newRequest} {
+	for _, value := range []any{&oldToken, &newToken, &oldWebTicket, &newWebTicket, &oldRequest, &newRequest} {
 		if err := db.Create(value).Error; err != nil {
 			t.Fatalf("create cleanup fixture: %v", err)
 		}
@@ -117,18 +119,21 @@ func TestMaintenanceCleanupRetainsIdempotencyKeys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cleanup temporary data: %v", err)
 	}
-	if result.IdentityTokensDeleted != 1 || result.IdempotencyCompacted != 1 {
+	if result.IdentityTokensDeleted != 1 || result.WebLoginTicketsDeleted != 1 || result.IdempotencyCompacted != 1 {
 		t.Fatalf("unexpected cleanup result: %+v", result)
 	}
-	var tokenCount, requestCount int64
+	var tokenCount, webCount, requestCount int64
 	if err := db.Model(&model.IdentityQRToken{}).Count(&tokenCount).Error; err != nil {
 		t.Fatalf("count tokens: %v", err)
+	}
+	if err := db.Model(&model.WebLoginTicket{}).Count(&webCount).Error; err != nil {
+		t.Fatalf("count web login tickets: %v", err)
 	}
 	if err := db.Model(&model.IdempotencyRecord{}).Count(&requestCount).Error; err != nil {
 		t.Fatalf("count idempotency: %v", err)
 	}
-	if tokenCount != 1 || requestCount != 2 {
-		t.Fatalf("cleanup removed active data: tokens=%d requests=%d", tokenCount, requestCount)
+	if tokenCount != 1 || webCount != 1 || requestCount != 2 {
+		t.Fatalf("cleanup removed active data: tokens=%d web=%d requests=%d", tokenCount, webCount, requestCount)
 	}
 	var compacted model.IdempotencyRecord
 	if err := db.First(&compacted, oldRequest.ID).Error; err != nil {

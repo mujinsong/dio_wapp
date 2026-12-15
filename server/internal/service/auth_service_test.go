@@ -293,6 +293,8 @@ func newAuthServiceForTestWithMembersAndAdmin(t *testing.T, adminOpenIDs map[str
 	}
 	if err := db.AutoMigrate(
 		&model.User{},
+		&model.UserCredential{},
+		&model.WebLoginTicket{},
 		&model.AgencyPointAccount{},
 		&model.Agency{},
 		&model.IdolGroup{},

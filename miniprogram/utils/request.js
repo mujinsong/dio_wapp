@@ -129,7 +129,17 @@ const ERROR_MESSAGES = {
   wechat_request_error: '微信服务请求异常，请稍后重试',
   wechat_response_too_large: '微信服务响应异常，请稍后重试',
   resource_conflict: '数据已被他人修改或已存在，请刷新后重试',
-  database_busy: '系统繁忙，请稍后重试'
+  database_busy: '系统繁忙，请稍后重试',
+  invalid_web_login_token: '网页登录二维码格式无效',
+  web_login_not_found: '网页登录二维码无效或已过期',
+  web_login_expired: '网页登录二维码已过期，请在网页端刷新',
+  web_login_already_used: '该网页登录二维码已被使用',
+  invalid_username: '用户名需为 3 至 32 位字母、数字或 _.-（需以字母或数字开头）',
+  username_exists: '该用户名已被占用，请更换后重试',
+  weak_password: '密码需为 8 至 72 位，且同时包含字母和数字',
+  invalid_credentials: '用户名或密码错误',
+  invalid_current_password: '当前密码不正确',
+  invalid_nickname: '昵称需为 1 至 32 个字'
 }
 
 function translateError(payload) {

@@ -32,6 +32,7 @@ type Config struct {
 	StaffOpenIDs         map[string]struct{}
 	TeamLeaderOpenIDs    map[string]struct{}
 	DefaultAgencyName    string
+	CORSAllowedOrigins   map[string]struct{}
 	loadErr              error
 }
 
@@ -123,6 +124,7 @@ func Load() Config {
 		StaffOpenIDs:         parseSet(env("STAFF_OPENIDS", "")),
 		TeamLeaderOpenIDs:    parseSet(env("TEAM_LEADER_OPENIDS", "")),
 		DefaultAgencyName:    env("DEFAULT_AGENCY_NAME", "默认事务所"),
+		CORSAllowedOrigins:   parseSet(env("CORS_ALLOWED_ORIGINS", "")),
 	}
 	if len(parseErrors) > 0 {
 		config.loadErr = fmt.Errorf("invalid environment configuration: %s", strings.Join(parseErrors, ", "))

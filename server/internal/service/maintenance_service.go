@@ -15,8 +15,9 @@ type MaintenanceService struct {
 }
 
 type CleanupResult struct {
-	IdentityTokensDeleted int64 `json:"identity_tokens_deleted"`
-	IdempotencyCompacted  int64 `json:"idempotency_compacted"`
+	IdentityTokensDeleted  int64 `json:"identity_tokens_deleted"`
+	WebLoginTicketsDeleted int64 `json:"web_login_tickets_deleted"`
+	IdempotencyCompacted   int64 `json:"idempotency_compacted"`
 }
 
 func NewMaintenanceService(db *gorm.DB) *MaintenanceService {
@@ -47,6 +48,7 @@ func (s *MaintenanceService) CleanupExpiredData(ctx context.Context, now time.Ti
 		}
 		batchResult, hasMore, err := s.cleanupBatch(ctx, now, idempotencyRetention, batchSize)
 		result.IdentityTokensDeleted += batchResult.IdentityTokensDeleted
+		result.WebLoginTicketsDeleted += batchResult.WebLoginTicketsDeleted
 		result.IdempotencyCompacted += batchResult.IdempotencyCompacted
 		if err != nil {
 			return result, err
@@ -72,6 +74,18 @@ func (s *MaintenanceService) cleanupBatch(ctx context.Context, now time.Time, id
 				return deleted.Error
 			}
 			result.IdentityTokensDeleted = deleted.RowsAffected
+		}
+
+		webLoginIDs, err := expiredRecordIDs(tx.Model(&model.WebLoginTicket{}), "expires_at < ?", "expires_at ASC, id ASC", now, batchSize)
+		if err != nil {
+			return err
+		}
+		if len(webLoginIDs) > 0 {
+			deleted := tx.Where("id IN ?", webLoginIDs).Delete(&model.WebLoginTicket{})
+			if deleted.Error != nil {
+				return deleted.Error
+			}
+			result.WebLoginTicketsDeleted = deleted.RowsAffected
 		}
 
 		idempotencyIDs, err := expiredRecordIDs(tx.Model(&model.IdempotencyRecord{}).Where("compacted = ?", false), "created_at < ?", "created_at ASC, id ASC", now.Add(-idempotencyRetention), batchSize)
@@ -100,7 +114,7 @@ func (s *MaintenanceService) cleanupBatch(ctx context.Context, now time.Time, id
 			}
 			result.IdempotencyCompacted = compacted.RowsAffected
 		}
-		hasMore = len(identityIDs) == batchSize || len(idempotencyIDs) == batchSize
+		hasMore = len(identityIDs) == batchSize || len(webLoginIDs) == batchSize || len(idempotencyIDs) == batchSize
 		return nil
 	})
 	return result, hasMore, err

@@ -291,6 +291,20 @@
         <text class="action-arrow">›</text>
       </button>
 
+      <button class="action-button" hover-class="action-tile-hover" bindtap="scanWebLogin">
+        <view class="action-icon qr-icon">
+          <view class="qr-dot dot-a"></view>
+          <view class="qr-dot dot-b"></view>
+          <view class="qr-dot dot-c"></view>
+          <view class="qr-line"></view>
+        </view>
+        <view class="action-copy">
+          <text class="action-title">扫码登录网页端</text>
+          <text class="action-subtitle">同步积分和订单到电脑或手机浏览器</text>
+        </view>
+        <text class="action-arrow">›</text>
+      </button>
+
       <button class="action-button" hover-class="action-tile-hover" bindtap="handleLogout">
         <view class="action-icon logout-icon">
           <view class="door-line"></view>

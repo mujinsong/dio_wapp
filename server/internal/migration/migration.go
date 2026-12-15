@@ -43,6 +43,9 @@ var migrations = []migration{
 	{version: 9, name: "goods_request_base_stock", apply: func(db *gorm.DB) error {
 		return db.AutoMigrate(&model.GoodsChangeRequest{})
 	}},
+	{version: 10, name: "web_auth_tables", apply: func(db *gorm.DB) error {
+		return db.AutoMigrate(&model.UserCredential{}, &model.WebLoginTicket{})
+	}},
 }
 
 func Run(ctx context.Context, database *gorm.DB) (err error) {
@@ -125,6 +128,8 @@ func migrateInitialSchema(db *gorm.DB) error {
 		&model.GoodsChangeRequest{},
 		&model.ExchangeOrder{},
 		&model.IdempotencyRecord{},
+		&model.UserCredential{},
+		&model.WebLoginTicket{},
 	)
 }
 

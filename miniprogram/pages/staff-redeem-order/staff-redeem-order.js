@@ -80,6 +80,10 @@ Page({
       scanType: ['qrCode'],
       success: res => {
         const rawScanText = (res.result || '').trim()
+        if (rawScanText.indexOf('dio_weblogin:') === 0) {
+          wx.showToast({ title: '这是网页端登录码，请在首页或会员资料中使用扫码登录网页端', icon: 'none' })
+          return
+        }
         if (rawScanText.indexOf('dio_identity:') === 0) {
           wx.showModal({
             title: '识别到会员积分码',

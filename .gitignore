@@ -13,7 +13,9 @@ server/bin/
 server/tmp/
 server/api
 node_modules/
+web/node_modules/
 dist/
+web/dist/
 build/
 
 # WeChat DevTools local settings

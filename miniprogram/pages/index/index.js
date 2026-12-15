@@ -1,4 +1,5 @@
 const auth = require('../../utils/auth')
+const webLoginScan = require('../../utils/webLoginScan')
 
 function greetingByHour(date = new Date()) {
   const hour = date.getHours()
@@ -195,5 +196,9 @@ Page({
 
   goPointCorrections() {
     wx.navigateTo({ url: '/pages/point-corrections/point-corrections' })
+  },
+
+  scanWebLogin() {
+    return webLoginScan.scanAndConfirmWebLogin()
   }
 })

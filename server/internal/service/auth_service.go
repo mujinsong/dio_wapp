@@ -43,6 +43,9 @@ type AdminAgencyDTO struct {
 type UserDTO struct {
 	ID            uint64           `json:"id"`
 	OpenID        string           `json:"openid"`
+	Username      string           `json:"username,omitempty"`
+	HasPassword   bool             `json:"has_password"`
+	HasWeChat     bool             `json:"has_wechat"`
 	Nickname      string           `json:"nickname"`
 	Avatar        string           `json:"avatar"`
 	Status        string           `json:"status"`
@@ -170,7 +173,7 @@ func (s *AuthService) Login(ctx context.Context, code string) (LoginResult, erro
 		return LoginResult{}, err
 	}
 
-	identity, err := s.Identity(ctx, user.ID)
+	userDTO, err := s.buildUserDTO(ctx, user)
 	if err != nil {
 		return LoginResult{}, err
 	}
@@ -183,7 +186,7 @@ func (s *AuthService) Login(ctx context.Context, code string) (LoginResult, erro
 	return LoginResult{
 		Token:     token,
 		ExpiresIn: int64(s.jwtManager.TTL().Seconds()),
-		User:      toUserDTO(user, identity),
+		User:      userDTO,
 	}, nil
 }
 
@@ -199,12 +202,7 @@ func (s *AuthService) Me(ctx context.Context, userID uint64) (UserDTO, error) {
 		return UserDTO{}, xerr.New(403, "user_disabled", "user is disabled")
 	}
 
-	identity, err := s.Identity(ctx, user.ID)
-	if err != nil {
-		return UserDTO{}, err
-	}
-
-	return toUserDTO(user, identity), nil
+	return s.buildUserDTO(ctx, user)
 }
 
 func (s *AuthService) EnsureActiveUser(ctx context.Context, userID uint64) error {
@@ -516,14 +514,40 @@ func normalizedStaffRole(role string) string {
 	return model.StaffRoleStaff
 }
 
-func toUserDTO(user model.User, identity identityDTO) UserDTO {
+func (s *AuthService) buildUserDTO(ctx context.Context, user model.User) (UserDTO, error) {
+	identity, err := s.Identity(ctx, user.ID)
+	if err != nil {
+		return UserDTO{}, err
+	}
+	var cred model.UserCredential
+	var credPtr *model.UserCredential
+	err = s.db.WithContext(ctx).Where("user_id = ?", user.ID).First(&cred).Error
+	if err == nil {
+		credPtr = &cred
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return UserDTO{}, err
+	}
+	return toUserDTO(user, identity, credPtr), nil
+}
+
+func toUserDTO(user model.User, identity identityDTO, cred *model.UserCredential) UserDTO {
 	var totalPoints int64
 	for _, account := range identity.PointAccounts {
 		totalPoints += account.Balance
 	}
+	username := ""
+	hasPassword := false
+	if cred != nil {
+		username = cred.Username
+		hasPassword = cred.PasswordHash != ""
+	}
+	hasWeChat := user.OpenID != "" && !strings.HasPrefix(user.OpenID, "web:")
 	return UserDTO{
 		ID:            user.ID,
 		OpenID:        user.OpenID,
+		Username:      username,
+		HasPassword:   hasPassword,
+		HasWeChat:     hasWeChat,
 		Nickname:      user.Nickname,
 		Avatar:        user.Avatar,
 		Status:        user.Status,

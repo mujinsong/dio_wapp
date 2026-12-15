@@ -23,3 +23,22 @@ location ^~ /dio_wapp/api/v1/ {
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy strict-origin-when-cross-origin always;
 }
+
+location = /dio_wapp/web {
+    return 301 /dio_wapp/web/;
+}
+
+location ^~ /dio_wapp/web/assets/ {
+    alias /var/www/dio_wapp/web/assets/;
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    add_header X-Content-Type-Options nosniff always;
+    try_files $uri =404;
+}
+
+location ^~ /dio_wapp/web/ {
+    alias /var/www/dio_wapp/web/;
+    add_header Cache-Control "no-cache" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    try_files $uri $uri/ /dio_wapp/web/index.html;
+}

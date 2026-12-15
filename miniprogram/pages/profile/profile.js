@@ -1,4 +1,5 @@
 const auth = require('../../utils/auth')
+const webLoginScan = require('../../utils/webLoginScan')
 
 const ROLE_LABELS = {
   user: '会员',
@@ -103,6 +104,10 @@ Page({
     if (typeof wx.setClipboardData === 'function') {
       wx.setClipboardData({ data: String(memberNo) })
     }
+  },
+
+  scanWebLogin() {
+    return webLoginScan.scanAndConfirmWebLogin()
   },
 
   onUnload() {

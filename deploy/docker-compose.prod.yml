@@ -37,6 +37,7 @@ services:
       STAFF_OPENIDS: ${STAFF_OPENIDS:-}
       TEAM_LEADER_OPENIDS: ${TEAM_LEADER_OPENIDS:-}
       DEFAULT_AGENCY_NAME: ${DEFAULT_AGENCY_NAME:-默认事务所}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
     ports:
       - "127.0.0.1:8888:8888"
     extra_hosts:

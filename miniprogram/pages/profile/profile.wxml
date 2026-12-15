@@ -33,6 +33,7 @@
     </view>
   </view>
 
+  <button wx:if="{{user.id}}" class="primary-button web-login-button" disabled="{{loading}}" bindtap="scanWebLogin">扫码登录网页端</button>
   <button class="secondary-button refresh-profile-button" loading="{{loading}}" disabled="{{loading}}" bindtap="loadProfile">刷新资料</button>
   <view wx:if="{{error}}" class="error">{{error}}</view>
 </view>

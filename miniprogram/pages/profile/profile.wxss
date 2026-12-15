@@ -154,8 +154,12 @@
   padding: 6rpx 18rpx;
 }
 
-button.refresh-profile-button {
+button.web-login-button {
   margin-top: 28rpx;
+}
+
+button.refresh-profile-button {
+  margin-top: 16rpx;
 }
 
 .error {

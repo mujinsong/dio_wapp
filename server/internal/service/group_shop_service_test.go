@@ -876,6 +876,8 @@ func migrateCatalogForTest(t *testing.T, db *gorm.DB) {
 		&model.GoodsChangeRequest{},
 		&model.ExchangeOrder{},
 		&model.IdempotencyRecord{},
+		&model.UserCredential{},
+		&model.WebLoginTicket{},
 	); err != nil {
 		t.Fatalf("migrate catalog: %v", err)
 	}

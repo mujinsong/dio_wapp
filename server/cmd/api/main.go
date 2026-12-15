@@ -96,8 +96,8 @@ func main() {
 	maintenanceService := service.NewMaintenanceService(gormDB)
 	if cleaned, err := maintenanceService.CleanupExpiredData(startupCtx, time.Now(), cfg.IdempotencyRetention, 1000); err != nil {
 		log.Printf("initial maintenance cleanup: %v", err)
-	} else if cleaned.IdentityTokensDeleted > 0 || cleaned.IdempotencyCompacted > 0 {
-		log.Printf("maintenance cleanup: identity_tokens=%d idempotency_compacted=%d", cleaned.IdentityTokensDeleted, cleaned.IdempotencyCompacted)
+	} else if cleaned.IdentityTokensDeleted > 0 || cleaned.WebLoginTicketsDeleted > 0 || cleaned.IdempotencyCompacted > 0 {
+		log.Printf("maintenance cleanup: identity_tokens=%d web_login_tickets=%d idempotency_compacted=%d", cleaned.IdentityTokensDeleted, cleaned.WebLoginTicketsDeleted, cleaned.IdempotencyCompacted)
 	}
 
 	workerCtx, stopWorker := context.WithCancel(context.Background())
@@ -145,8 +145,8 @@ func main() {
 				cancel()
 				if err != nil && workerCtx.Err() == nil {
 					log.Printf("maintenance cleanup: %v", err)
-				} else if cleaned.IdentityTokensDeleted > 0 || cleaned.IdempotencyCompacted > 0 {
-					log.Printf("maintenance cleanup: identity_tokens=%d idempotency_compacted=%d", cleaned.IdentityTokensDeleted, cleaned.IdempotencyCompacted)
+				} else if cleaned.IdentityTokensDeleted > 0 || cleaned.WebLoginTicketsDeleted > 0 || cleaned.IdempotencyCompacted > 0 {
+					log.Printf("maintenance cleanup: identity_tokens=%d web_login_tickets=%d idempotency_compacted=%d", cleaned.IdentityTokensDeleted, cleaned.WebLoginTicketsDeleted, cleaned.IdempotencyCompacted)
 				}
 			}
 		}

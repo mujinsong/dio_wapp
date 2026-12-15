@@ -82,6 +82,21 @@ jobs:
           find miniprogram -name '*.js' -print0 | xargs -0 -n1 node --check
           find miniprogram -name '*.json' -print0 | xargs -0 -n1 jq empty
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Validate web client
+        working-directory: web
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+
       - name: Validate deployment files
         run: |
           sh -n deploy/backup.sh

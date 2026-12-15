@@ -81,6 +81,10 @@ module.exports = {
       })
   },
 
+  confirmWebLogin(qrToken) {
+    return request.post('/auth/web-login/confirm', { qr_token: qrToken })
+  },
+
   logout() {
     session.invalidate()
     pendingLogin = null

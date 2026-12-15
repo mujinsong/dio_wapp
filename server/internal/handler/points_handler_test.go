@@ -25,6 +25,8 @@ func TestApprovePointGrantAllowsEmptyBody(t *testing.T) {
 		&model.Agency{},
 		&model.IdolGroup{},
 		&model.User{},
+		&model.UserCredential{},
+		&model.WebLoginTicket{},
 		&model.AgencyPointAccount{},
 		&model.StaffMember{},
 		&model.AdminMember{},

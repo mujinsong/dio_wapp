@@ -627,3 +627,67 @@ test('admin-operations: copyCSVFallback strips leading UTF-8 BOM and sitemap res
   )
   assert.deepEqual(sitemap.rules[3], { action: 'disallow', page: '*' })
 })
+
+test('webLoginScan: confirms valid dio_weblogin QR and rejects wrong QR or canceled modal', async () => {
+  const confirmedTokens = []
+  let scanResult = 'dio_identity:not-web-login'
+  let modalConfirm = true
+  const f = createFixture({
+    scanCode: opts => opts.success({ result: scanResult }),
+    showModal: opts => {
+      f.modals.push(opts)
+      opts.success({ confirm: modalConfirm })
+    }
+  })
+  const webLoginScan = f.loadUtil('webLoginScan', {
+    './auth': {
+      confirmWebLogin: async token => { confirmedTokens.push(token) }
+    }
+  })
+
+  // Wrong prefix rejected cleanly.
+  const wrong = await webLoginScan.scanAndConfirmWebLogin()
+  assert.equal(wrong.confirmed, false)
+  assert.equal(confirmedTokens.length, 0)
+  assert.match(f.toasts[f.toasts.length - 1].title, /请扫描网页端登录二维码/)
+
+  // Cancel modal does not invoke API.
+  scanResult = 'dio_weblogin:tok_12345'
+  modalConfirm = false
+  const canceled = await webLoginScan.scanAndConfirmWebLogin()
+  assert.equal(canceled.confirmed, false)
+  assert.equal(confirmedTokens.length, 0)
+
+  // Confirm modal posts QR token.
+  modalConfirm = true
+  const ok = await webLoginScan.scanAndConfirmWebLogin()
+  assert.equal(ok.confirmed, true)
+  assert.deepEqual(confirmedTokens, ['dio_weblogin:tok_12345'])
+  assert.equal(f.toasts[f.toasts.length - 1].title, '网页端已登录')
+})
+
+test('staff-add-points and staff-redeem-order guard against dio_weblogin QR mis-scans', () => {
+  const fAdd = createFixture({
+    scanCode: opts => opts.success({ result: 'dio_weblogin:abc123' })
+  })
+  const addPage = fAdd.loadPage('staff-add-points', {
+    '../../utils/auth': {},
+    '../../utils/points': {},
+    '../../utils/operationRequest': {}
+  })
+  addPage.scanCode()
+  assert.equal(addPage.data.identityToken, '')
+  assert.match(fAdd.toasts[fAdd.toasts.length - 1].title, /网页端登录码/)
+
+  const fRedeem = createFixture({
+    scanCode: opts => opts.success({ result: 'dio_weblogin:xyz789' })
+  })
+  const redeemPage = fRedeem.loadPage('staff-redeem-order', {
+    '../../utils/auth': {},
+    '../../utils/shop': {},
+    '../../utils/operationRequest': {}
+  })
+  redeemPage.scanCode()
+  assert.equal(redeemPage.data.redeemToken, '')
+  assert.match(fRedeem.toasts[fRedeem.toasts.length - 1].title, /网页端登录码/)
+})

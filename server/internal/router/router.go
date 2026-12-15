@@ -55,8 +55,16 @@ func New(cfg config.Config, gormDB *gorm.DB, authHandler *handler.AuthHandler, p
 		RemoteIPHeaders: []string{"X-Real-IP", "X-Forwarded-For"},
 		TrustedCIDRs:    trustedProxyCIDRs(),
 	}))
+	allowedOrigins := cfg.CORSAllowedOrigins
+	if cfg.AppEnv == "local" && len(allowedOrigins) == 0 {
+		allowedOrigins = map[string]struct{}{
+			"http://localhost:5173": {},
+			"http://127.0.0.1:5173": {},
+		}
+	}
 	h.Use(
 		middleware.RequestObservability(nil),
+		middleware.CORS(allowedOrigins),
 		recovery.Recovery(recovery.WithRecoveryHandler(middleware.PanicRecoveryHandler(nil))),
 	)
 
@@ -94,15 +102,29 @@ func New(cfg config.Config, gormDB *gorm.DB, authHandler *handler.AuthHandler, p
 	})
 
 	loginLimiter := middleware.NewDistributedFixedWindowLimiter(120, time.Minute, 10000, "dio:rate:login", rateStore)
+	registerLimiter := middleware.NewDistributedFixedWindowLimiter(20, time.Minute, 10000, "dio:rate:register", rateStore)
+	passwordLoginLimiter := middleware.NewDistributedFixedWindowLimiter(30, time.Minute, 10000, "dio:rate:pwlogin", rateStore)
+	webLoginQRLimiter := middleware.NewDistributedFixedWindowLimiter(30, time.Minute, 10000, "dio:rate:webqr", rateStore)
+	webLoginPollLimiter := middleware.NewDistributedFixedWindowLimiter(180, time.Minute, 10000, "dio:rate:webpoll", rateStore)
 	apiLimiter := middleware.NewDistributedFixedWindowLimiter(300, time.Minute, 10000, "dio:rate:api", rateStore)
 	qrLimiter := middleware.NewDistributedFixedWindowLimiter(30, time.Minute, 10000, "dio:rate:qr", rateStore)
 	exportLimiter := middleware.NewDistributedFixedWindowLimiter(10, time.Minute, 10000, "dio:rate:export", rateStore)
 	reconcileLimiter := middleware.NewDistributedFixedWindowLimiter(60, time.Minute, 10000, "dio:rate:reconcile", rateStore)
 	v1 := h.Group("/api/v1")
+	v1.OPTIONS("/*any", func(ctx context.Context, c *app.RequestContext) {
+		c.AbortWithStatus(consts.StatusForbidden)
+	})
 	v1.POST("/auth/wechat-login", loginLimiter.ByIP(), authHandler.WechatLogin)
+	v1.POST("/auth/register", registerLimiter.ByIP(), authHandler.Register)
+	v1.POST("/auth/password-login", passwordLoginLimiter.ByIP(), authHandler.PasswordLogin)
+	v1.POST("/auth/web-login/qrcode", webLoginQRLimiter.ByIP(), authHandler.CreateWebLoginQRCode)
+	v1.POST("/auth/web-login/poll", webLoginPollLimiter.ByIP(), authHandler.PollWebLogin)
 
 	authenticated := v1.Group("", middleware.ParseJWT(jwtManager), apiLimiter.ByUser(), middleware.RequireActiveUser(authService))
 	authenticated.GET("/auth/me", authHandler.Me)
+	authenticated.PUT("/auth/profile", authHandler.UpdateProfile)
+	authenticated.POST("/auth/password", authHandler.SetOrChangePassword)
+	authenticated.POST("/auth/web-login/confirm", authHandler.ConfirmWebLogin)
 	authenticated.POST("/users/me/identity-qrcode", qrLimiter.ByUser(), pointsHandler.CreateIdentityQRCode)
 	authenticated.GET("/users/me/point-ledgers", pointsHandler.ListMyLedgers)
 	authenticated.POST("/staff/points/add", pointsHandler.StaffAddPoints)

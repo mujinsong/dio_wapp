@@ -38,6 +38,11 @@ const (
 	StockMovementExchange      = "exchange"
 	StockMovementOrderCancel   = "order_cancel"
 	StockMovementOrderExpire   = "order_expire"
+
+	WebLoginStatusPending   = "pending"
+	WebLoginStatusConfirmed = "confirmed"
+	WebLoginStatusConsumed  = "consumed"
+	WebLoginStatusExpired   = "expired"
 )
 
 type User struct {
@@ -305,4 +310,26 @@ type IdempotencyRecord struct {
 	ResourceID   uint64    `gorm:"not null;default:0" json:"-"`
 	Compacted    bool      `gorm:"not null;default:false;index:idx_idempotency_compaction,priority:1" json:"-"`
 	CreatedAt    time.Time `gorm:"index;index:idx_idempotency_cleanup,priority:1;index:idx_idempotency_compaction,priority:2" json:"created_at"`
+}
+
+type UserCredential struct {
+	ID           uint64    `gorm:"primaryKey" json:"id"`
+	UserID       uint64    `gorm:"not null;uniqueIndex" json:"user_id"`
+	Username     string    `gorm:"size:64;not null;uniqueIndex" json:"username"`
+	PasswordHash string    `gorm:"size:255;not null" json:"-"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+type WebLoginTicket struct {
+	ID          uint64     `gorm:"primaryKey;index:idx_web_login_expiry,priority:2" json:"id"`
+	TicketHash  string     `gorm:"size:64;uniqueIndex;not null" json:"-"`
+	QRTokenHash string     `gorm:"size:64;uniqueIndex;not null" json:"-"`
+	Status      string     `gorm:"size:16;not null;default:pending;index" json:"status"`
+	UserID      uint64     `gorm:"not null;default:0;index" json:"user_id"`
+	ExpiresAt   time.Time  `gorm:"not null;index:idx_web_login_expiry,priority:1" json:"expires_at"`
+	ConfirmedAt *time.Time `json:"confirmed_at"`
+	ConsumedAt  *time.Time `json:"consumed_at"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
