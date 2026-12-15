@@ -151,11 +151,7 @@ func (s *AuthService) Login(ctx context.Context, code string) (LoginResult, erro
 			if err != nil {
 				return err
 			}
-			group, err := ensureIdolGroup(tx, agency.ID, defaultShopGroupName)
-			if err != nil {
-				return err
-			}
-			if err := ensureStaffMember(tx, user.ID, agency.ID, group.ID, model.StaffRoleStaff); err != nil {
+			if err := ensureConfiguredStaffMembership(tx, user.ID, agency.ID, model.StaffRoleStaff); err != nil {
 				return err
 			}
 		}
@@ -164,11 +160,7 @@ func (s *AuthService) Login(ctx context.Context, code string) (LoginResult, erro
 			if err != nil {
 				return err
 			}
-			group, err := ensureIdolGroup(tx, agency.ID, defaultShopGroupName)
-			if err != nil {
-				return err
-			}
-			if err := ensureStaffMember(tx, user.ID, agency.ID, group.ID, model.StaffRoleTeamLeader); err != nil {
+			if err := ensureConfiguredStaffMembership(tx, user.ID, agency.ID, model.StaffRoleTeamLeader); err != nil {
 				return err
 			}
 		}
@@ -439,6 +431,54 @@ func ensureAdminMember(tx *gorm.DB, userID uint64, agencyID uint64) error {
 		DisplayName: "事务所管理员",
 		Remark:      "created from ADMIN_OPENIDS",
 	}).Error
+}
+
+func ensureConfiguredStaffMembership(tx *gorm.DB, userID uint64, agencyID uint64, role string) error {
+	var existing model.StaffMember
+	err := tx.Where("user_id = ? AND agency_id = ?", userID, agencyID).Order("id ASC").First(&existing).Error
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+
+	group, err := resolveConfiguredStaffGroup(tx, agencyID)
+	if err != nil {
+		return err
+	}
+	return ensureStaffMember(tx, userID, agencyID, group.ID, role)
+}
+
+func resolveConfiguredStaffGroup(tx *gorm.DB, agencyID uint64) (model.IdolGroup, error) {
+	var group model.IdolGroup
+	err := tx.Where("agency_id = ? AND name = ? AND status = ?", agencyID, defaultShopGroupName, model.MemberStatusNormal).
+		Order("id ASC").First(&group).Error
+	if err == nil {
+		return group, nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.IdolGroup{}, err
+	}
+
+	err = tx.Where("agency_id = ? AND status = ?", agencyID, model.MemberStatusNormal).
+		Order("id ASC").First(&group).Error
+	if err == nil {
+		return group, nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.IdolGroup{}, err
+	}
+
+	err = tx.Where("agency_id = ?", agencyID).Order("id ASC").First(&group).Error
+	if err == nil {
+		return group, nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.IdolGroup{}, err
+	}
+
+	return ensureIdolGroup(tx, agencyID, defaultShopGroupName)
 }
 
 func ensureStaffMember(tx *gorm.DB, userID uint64, agencyID uint64, groupID uint64, role string) error {

@@ -23,6 +23,11 @@ func NewMaintenanceService(db *gorm.DB) *MaintenanceService {
 	return &MaintenanceService{db: db}
 }
 
+const (
+	maxCleanupBatches = 50
+	cleanupTimeBudget = 20 * time.Second
+)
+
 func (s *MaintenanceService) CleanupExpiredData(ctx context.Context, now time.Time, idempotencyRetention time.Duration, batchSize int) (CleanupResult, error) {
 	if idempotencyRetention < 24*time.Hour {
 		idempotencyRetention = 24 * time.Hour
@@ -33,7 +38,29 @@ func (s *MaintenanceService) CleanupExpiredData(ctx context.Context, now time.Ti
 	if batchSize > 5000 {
 		batchSize = 5000
 	}
+
 	var result CleanupResult
+	start := time.Now()
+	for batch := 0; batch < maxCleanupBatches; batch++ {
+		if ctx.Err() != nil {
+			return result, ctx.Err()
+		}
+		batchResult, hasMore, err := s.cleanupBatch(ctx, now, idempotencyRetention, batchSize)
+		result.IdentityTokensDeleted += batchResult.IdentityTokensDeleted
+		result.IdempotencyCompacted += batchResult.IdempotencyCompacted
+		if err != nil {
+			return result, err
+		}
+		if !hasMore || time.Since(start) >= cleanupTimeBudget {
+			break
+		}
+	}
+	return result, nil
+}
+
+func (s *MaintenanceService) cleanupBatch(ctx context.Context, now time.Time, idempotencyRetention time.Duration, batchSize int) (CleanupResult, bool, error) {
+	var result CleanupResult
+	var hasMore bool
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		identityIDs, err := expiredRecordIDs(tx.Model(&model.IdentityQRToken{}), "expires_at < ?", "expires_at ASC, id ASC", now, batchSize)
 		if err != nil {
@@ -73,9 +100,10 @@ func (s *MaintenanceService) CleanupExpiredData(ctx context.Context, now time.Ti
 			}
 			result.IdempotencyCompacted = compacted.RowsAffected
 		}
+		hasMore = len(identityIDs) == batchSize || len(idempotencyIDs) == batchSize
 		return nil
 	})
-	return result, err
+	return result, hasMore, err
 }
 
 func expiredRecordIDs(query *gorm.DB, condition string, order string, cutoff time.Time, limit int) ([]uint64, error) {

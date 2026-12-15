@@ -444,3 +444,78 @@ func TestMySQLCrossStaffGrantAndAdminDeadlockSafety(t *testing.T) {
 		}
 	}
 }
+
+func TestMySQLStaffGrantAndQRRefreshDoNotDeadlock(t *testing.T) {
+	db := mysqlTestDB(t)
+	_, goods := auditFixture(t, db)
+	staff := model.User{OpenID: "qr-dl-staff", Status: model.UserStatusNormal, PointsBalance: 0}
+	member := model.User{OpenID: "qr-dl-member", Status: model.UserStatusNormal, PointsBalance: 0}
+	mustCreate(t, db, &staff)
+	mustCreate(t, db, &member)
+	for _, u := range []model.User{staff, member} {
+		mustCreate(t, db, &model.AgencyPointAccount{AgencyID: goods.AgencyID, UserID: u.ID, Balance: 0})
+	}
+	mustCreate(t, db, &model.StaffMember{
+		AgencyID: goods.AgencyID, GroupID: goods.GroupID, UserID: staff.ID,
+		Role: model.StaffRoleTeamLeader, Status: model.MemberStatusNormal,
+	})
+
+	points := NewPointsService(db, &AuthService{db: db})
+	var successGrants int64
+	const iterations = 20
+	for i := 0; i < iterations; i++ {
+		tok, err := randomToken()
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustCreate(t, db, &model.IdentityQRToken{
+			TokenHash: tokenHash(tok),
+			UserID:    member.ID,
+			ExpiresAt: time.Now().Add(time.Minute),
+		})
+
+		errs := concurrently(2, func(idx int) error {
+			if idx == 0 {
+				_, err := points.AddByStaff(
+					context.Background(),
+					staff.ID, goods.AgencyID, goods.GroupID,
+					tok, 1, "扫码加分", fmt.Sprintf("qr-deadlock-%d", i),
+				)
+				return err
+			}
+			_, err := points.CreateIdentityQRCode(context.Background(), member.ID)
+			return err
+		})
+		for _, err := range errs {
+			if err != nil && (strings.Contains(err.Error(), "Deadlock") || strings.Contains(err.Error(), "1213")) {
+				t.Fatalf("iteration %d: deadlock detected: %v", i, err)
+			}
+		}
+		if errs[0] == nil {
+			successGrants++
+		} else {
+			var appErr *xerr.Error
+			if !errors.As(errs[0], &appErr) || appErr.Code != "qr_token_not_found" {
+				t.Fatalf("iteration %d: unexpected AddByStaff error: %v", i, errs[0])
+			}
+		}
+		if errs[1] != nil {
+			t.Fatalf("iteration %d: unexpected CreateIdentityQRCode error: %v", i, errs[1])
+		}
+	}
+
+	var reloaded model.User
+	if err := db.First(&reloaded, member.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.PointsBalance != successGrants {
+		t.Fatalf("expected user balance %d, got %d", successGrants, reloaded.PointsBalance)
+	}
+	var account model.AgencyPointAccount
+	if err := db.Where("agency_id = ? AND user_id = ?", goods.AgencyID, member.ID).First(&account).Error; err != nil {
+		t.Fatal(err)
+	}
+	if account.Balance != successGrants {
+		t.Fatalf("expected agency point account balance %d, got %d", successGrants, account.Balance)
+	}
+}

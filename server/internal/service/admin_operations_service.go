@@ -35,26 +35,26 @@ type AdminOperationFilter struct {
 }
 
 type AdminSaleRecord struct {
-	ID              uint64     `json:"id"`
-	SaleNo          string     `json:"sale_no"`
-	GroupID         uint64     `json:"group_id"`
-	GroupName       string     `json:"group_name"`
-	UserID          uint64     `json:"user_id"`
-	UserNickname    string     `json:"user_nickname"`
-	SubmittedBy     uint64     `json:"submitted_by"`
-	SubmitterName   string     `json:"submitter_name"`
-	GrantMode       string     `json:"grant_mode"`
-	TicketUnitPrice int64      `json:"ticket_unit_price"`
-	TicketCount     int64      `json:"ticket_count"`
-	TotalAmount     int64      `json:"total_amount"`
-	Points          int64      `json:"points"`
-	PaymentMethod   string     `json:"payment_method"`
+	ID               uint64     `json:"id"`
+	SaleNo           string     `json:"sale_no"`
+	GroupID          uint64     `json:"group_id"`
+	GroupName        string     `json:"group_name"`
+	UserID           uint64     `json:"user_id"`
+	UserNickname     string     `json:"user_nickname"`
+	SubmittedBy      uint64     `json:"submitted_by"`
+	SubmitterName    string     `json:"submitter_name"`
+	GrantMode        string     `json:"grant_mode"`
+	TicketUnitPrice  int64      `json:"ticket_unit_price"`
+	TicketCount      int64      `json:"ticket_count"`
+	TotalAmount      int64      `json:"total_amount"`
+	Points           int64      `json:"points"`
+	PaymentMethod    string     `json:"payment_method"`
 	Remark           string     `json:"remark"`
 	RequestStatus    string     `json:"request_status"`
 	CorrectionStatus string     `json:"correction_status"`
 	ReviewRemark     string     `json:"review_remark"`
-	ReviewedAt      *time.Time `json:"reviewed_at"`
-	CreatedAt       time.Time  `json:"created_at"`
+	ReviewedAt       *time.Time `json:"reviewed_at"`
+	CreatedAt        time.Time  `json:"created_at"`
 }
 
 type AdminSalePage struct {
@@ -298,12 +298,51 @@ func escapeLikePattern(keyword string) string {
 	return "%" + replacer.Replace(keyword) + "%"
 }
 
+var (
+	salesGrantModeLabels = map[string]string{
+		model.PointGrantModeTicket: "售券积分",
+		model.PointGrantModeManual: "手动发放",
+	}
+	paymentMethodLabels = map[string]string{
+		"cash":   "现金",
+		"wechat": "微信",
+		"alipay": "支付宝",
+		"card":   "刷卡",
+		"other":  "其他",
+	}
+	approvalStatusLabels = map[string]string{
+		model.ApprovalStatusPending:  "待审批",
+		model.ApprovalStatusApproved: "已通过",
+		model.ApprovalStatusRejected: "已驳回",
+	}
+	correctionStatusLabels = map[string]string{
+		"":                           "未冲正",
+		"none":                       "未冲正",
+		model.ApprovalStatusPending:  "冲正待审批",
+		model.ApprovalStatusApproved: "已冲正",
+		model.ApprovalStatusRejected: "冲正已驳回",
+	}
+	orderStatusLabels = map[string]string{
+		model.ExchangeOrderStatusPending:  "待核销",
+		model.ExchangeOrderStatusRedeemed: "已核销",
+		model.ExchangeOrderStatusCanceled: "已取消",
+		model.ExchangeOrderStatusExpired:  "已过期",
+	}
+)
+
+func csvLabel(value string, labels map[string]string) string {
+	if label, ok := labels[value]; ok {
+		return label
+	}
+	return csvCell(value)
+}
+
 func writeSalesCSV(writer *csv.Writer, items []AdminSaleRecord) {
 	_ = writer.Write([]string{"销售单号", "创建时间", "团体", "会员编号", "会员昵称", "工作人员", "类型", "支付方式", "面额", "张数", "金额", "积分", "状态", "冲正状态", "审核备注", "备注"})
 	for _, item := range items {
 		_ = writer.Write([]string{
 			csvCell(item.SaleNo), formatCSVTime(&item.CreatedAt), csvCell(item.GroupName), strconv.FormatUint(item.UserID, 10), csvCell(item.UserNickname), csvCell(item.SubmitterName),
-			item.GrantMode, item.PaymentMethod, strconv.FormatInt(item.TicketUnitPrice, 10), strconv.FormatInt(item.TicketCount, 10), strconv.FormatInt(item.TotalAmount, 10), strconv.FormatInt(item.Points, 10), item.RequestStatus, item.CorrectionStatus, csvCell(item.ReviewRemark), csvCell(item.Remark),
+			csvLabel(item.GrantMode, salesGrantModeLabels), csvLabel(item.PaymentMethod, paymentMethodLabels), strconv.FormatInt(item.TicketUnitPrice, 10), strconv.FormatInt(item.TicketCount, 10), strconv.FormatInt(item.TotalAmount, 10), strconv.FormatInt(item.Points, 10), csvLabel(item.RequestStatus, approvalStatusLabels), csvLabel(item.CorrectionStatus, correctionStatusLabels), csvCell(item.ReviewRemark), csvCell(item.Remark),
 		})
 	}
 }
@@ -312,7 +351,7 @@ func writeOrdersCSV(writer *csv.Writer, items []AdminOrderRecord) {
 	_ = writer.Write([]string{"订单号", "创建时间", "团体", "会员编号", "会员昵称", "商品", "积分", "状态", "核销人", "核销时间", "取消时间", "过期时间"})
 	for _, item := range items {
 		_ = writer.Write([]string{
-			csvCell(item.OrderNo), formatCSVTime(&item.CreatedAt), csvCell(item.GroupName), strconv.FormatUint(item.UserID, 10), csvCell(item.UserNickname), csvCell(item.GoodsName), strconv.FormatInt(item.PointsCost, 10), item.Status, csvCell(item.RedeemerName), formatCSVTime(item.RedeemedAt), formatCSVTime(item.CanceledAt), formatCSVTime(item.ExpiredAt),
+			csvCell(item.OrderNo), formatCSVTime(&item.CreatedAt), csvCell(item.GroupName), strconv.FormatUint(item.UserID, 10), csvCell(item.UserNickname), csvCell(item.GoodsName), strconv.FormatInt(item.PointsCost, 10), csvLabel(item.Status, orderStatusLabels), csvCell(item.RedeemerName), formatCSVTime(item.RedeemedAt), formatCSVTime(item.CanceledAt), formatCSVTime(item.ExpiredAt),
 		})
 	}
 }

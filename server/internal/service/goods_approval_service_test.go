@@ -194,7 +194,7 @@ func TestApprovalRejectsStaleGoodsSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("submit stale request: %v", err)
 	}
-	if err := f.db.Model(&goods).Update("stock", 4).Error; err != nil {
+	if err := f.db.Model(&goods).Update("price_points", 20).Error; err != nil {
 		t.Fatalf("change goods before approval: %v", err)
 	}
 	_, err = f.service.Review(context.Background(), f.admin.ID, request.ID, true, "")
@@ -382,6 +382,154 @@ func TestAdminWhoIsAlsoTeamLeaderCanSubmitGoodsDirectly(t *testing.T) {
 	if request.RequestStatus != model.ApprovalStatusApproved || request.GoodsID == 0 {
 		t.Fatalf("admin+team_leader request was not applied directly: %+v", request)
 	}
+}
+
+func TestApprovalAppliesStockDeltaWhenStockChangedConcurrently(t *testing.T) {
+	f := newGoodsApprovalFixture(t)
+	ctx := context.Background()
+	goods := model.Goods{
+		AgencyID: f.agency.ID, GroupID: f.groupA.ID, Name: "热销周边", PricePoints: 10,
+		Stock: 5, Status: model.GoodsStatusOnSale,
+	}
+	if err := f.db.Create(&goods).Error; err != nil {
+		t.Fatalf("create goods: %v", err)
+	}
+	input := validStaffGoodsInput(f.groupA.ID, "delta_stock_add_01")
+	input.Action = model.GoodsChangeActionUpdate
+	input.GoodsID = goods.ID
+	input.Name = "热销周边"
+	input.Description = ""
+	input.PricePoints = 10
+	input.Stock = 10 // +5 delta over BaseStock=5
+	input.PurchaseLimitPerUser = 0
+	input.PurchaseLimitHours = 0
+	input.Sort = 0
+
+	request, err := f.service.Submit(ctx, f.staff.ID, input)
+	if err != nil {
+		t.Fatalf("submit delta update: %v", err)
+	}
+	if request.BaseStock == nil || *request.BaseStock != 5 {
+		t.Fatalf("expected BaseStock=5 in DTO, got %+v", request.BaseStock)
+	}
+	// Concurrent exchange lowers stock from 5 -> 4 while pending.
+	if err := f.db.Model(&goods).Update("stock", 4).Error; err != nil {
+		t.Fatalf("simulate concurrent exchange: %v", err)
+	}
+	if _, err := f.service.Review(ctx, f.admin.ID, request.ID, true, "同意补货"); err != nil {
+		t.Fatalf("approve delta update: %v", err)
+	}
+	var updated model.Goods
+	if err := f.db.First(&updated, goods.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if updated.Stock != 9 {
+		t.Fatalf("expected stock 4 + (+5) = 9, got %d", updated.Stock)
+	}
+}
+
+func TestApprovalStockDeltaClampsNegativeAndGuardsLimit(t *testing.T) {
+	f := newGoodsApprovalFixture(t)
+	ctx := context.Background()
+
+	clampGoods := model.Goods{
+		AgencyID: f.agency.ID, GroupID: f.groupA.ID, Name: "扣减夹紧", PricePoints: 10,
+		Stock: 10, Status: model.GoodsStatusOnSale,
+	}
+	if err := f.db.Create(&clampGoods).Error; err != nil {
+		t.Fatal(err)
+	}
+	clampInput := StaffGoodsRequestInput{
+		Action: model.GoodsChangeActionUpdate, GroupID: f.groupA.ID, GoodsID: clampGoods.ID,
+		Name: "扣减夹紧", PricePoints: 10, Stock: 4, Status: model.GoodsStatusOnSale, RequestID: "delta_clamp_01",
+	}
+	clampReq, err := f.service.Submit(ctx, f.staff.ID, clampInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Model(&clampGoods).Update("stock", 2).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.Review(ctx, f.admin.ID, clampReq.ID, true, "同意下调"); err != nil {
+		t.Fatalf("approve clamp update: %v", err)
+	}
+	var reloadedClamp model.Goods
+	if err := f.db.First(&reloadedClamp, clampGoods.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if reloadedClamp.Stock != 0 {
+		t.Fatalf("expected negative delta result clamped to 0, got %d", reloadedClamp.Stock)
+	}
+
+	limitGoods := model.Goods{
+		AgencyID: f.agency.ID, GroupID: f.groupA.ID, Name: "上限商品", PricePoints: 10,
+		Stock: 100, Status: model.GoodsStatusOnSale,
+	}
+	if err := f.db.Create(&limitGoods).Error; err != nil {
+		t.Fatal(err)
+	}
+	limitInput := StaffGoodsRequestInput{
+		Action: model.GoodsChangeActionUpdate, GroupID: f.groupA.ID, GoodsID: limitGoods.ID,
+		Name: "上限商品", PricePoints: 10, Stock: MaxGoodsStock, Status: model.GoodsStatusOnSale, RequestID: "delta_limit_01",
+	}
+	limitReq, err := f.service.Submit(ctx, f.staff.ID, limitInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Model(&limitGoods).Update("stock", MaxGoodsStock).Error; err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.service.Review(ctx, f.admin.ID, limitReq.ID, true, "尝试超限")
+	assertGoodsApprovalErrorCode(t, err, "goods_stock_limit")
+}
+
+func TestApprovalLegacyNilBaseStockUsesExactSnapshotAndAbsoluteStock(t *testing.T) {
+	f := newGoodsApprovalFixture(t)
+	ctx := context.Background()
+
+	goods := model.Goods{
+		AgencyID: f.agency.ID, GroupID: f.groupA.ID, Name: "历史申请商品", PricePoints: 20,
+		Stock: 8, Status: model.GoodsStatusOnSale,
+	}
+	if err := f.db.Create(&goods).Error; err != nil {
+		t.Fatal(err)
+	}
+	req := model.GoodsChangeRequest{
+		AgencyID: f.agency.ID, GroupID: f.groupA.ID, GoodsID: goods.ID,
+		Action: model.GoodsChangeActionUpdate, Name: "历史申请商品", PricePoints: 20,
+		Stock: 15, BaseStock: nil, TargetStatus: model.GoodsStatusOnSale,
+		BaseGoodsHash: goodsSnapshotHash(goods), RequestStatus: model.ApprovalStatusPending,
+		SubmittedBy: f.staff.ID, ClientRequestID: "legacy_nil_base_stock_01", RequestHash: "legacy_hash_1",
+	}
+	if err := f.db.Create(&req).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.Review(ctx, f.admin.ID, req.ID, true, "批准历史申请"); err != nil {
+		t.Fatalf("approve legacy nil BaseStock request: %v", err)
+	}
+	var updated model.Goods
+	if err := f.db.First(&updated, goods.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if updated.Stock != 15 {
+		t.Fatalf("expected legacy request to set absolute stock 15, got %d", updated.Stock)
+	}
+
+	staleReq := model.GoodsChangeRequest{
+		AgencyID: f.agency.ID, GroupID: f.groupA.ID, GoodsID: goods.ID,
+		Action: model.GoodsChangeActionUpdate, Name: "历史申请商品", PricePoints: 20,
+		Stock: 20, BaseStock: nil, TargetStatus: model.GoodsStatusOnSale,
+		BaseGoodsHash: goodsSnapshotHash(updated), RequestStatus: model.ApprovalStatusPending,
+		SubmittedBy: f.staff.ID, ClientRequestID: "legacy_nil_base_stock_02", RequestHash: "legacy_hash_2",
+	}
+	if err := f.db.Create(&staleReq).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Model(&updated).Update("stock", 14).Error; err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.service.Review(ctx, f.admin.ID, staleReq.ID, true, "")
+	assertGoodsApprovalErrorCode(t, err, "goods_changed")
 }
 
 func assertGoodsApprovalErrorCode(t *testing.T, err error, code string) {

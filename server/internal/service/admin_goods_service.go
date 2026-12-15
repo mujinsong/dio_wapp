@@ -11,6 +11,7 @@ import (
 	"dio_wapp/server/internal/model"
 	"dio_wapp/server/internal/xerr"
 
+	"github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -124,7 +125,13 @@ func (s *AdminGoodsService) CreateGroup(ctx context.Context, operatorID uint64, 
 		if dupCount > 0 {
 			return xerr.New(409, "group_name_exists", "group name already exists in agency")
 		}
-		return tx.Create(&group).Error
+		if err := tx.Create(&group).Error; err != nil {
+			if isMySQLDuplicate(err) {
+				return xerr.New(409, "group_name_exists", "group name already exists in agency")
+			}
+			return err
+		}
+		return nil
 	}); err != nil {
 		return AdminGroupDTO{}, err
 	}
@@ -179,7 +186,13 @@ func (s *AdminGoodsService) UpdateGroup(ctx context.Context, operatorID uint64, 
 		if dupCount > 0 {
 			return xerr.New(409, "group_name_exists", "group name already exists in agency")
 		}
-		return tx.Model(&group).Updates(updates).Error
+		if err := tx.Model(&group).Updates(updates).Error; err != nil {
+			if isMySQLDuplicate(err) {
+				return xerr.New(409, "group_name_exists", "group name already exists in agency")
+			}
+			return err
+		}
+		return nil
 	}); err != nil {
 		return AdminGroupDTO{}, err
 	}
@@ -764,4 +777,12 @@ func toAdminGroupDTO(group model.IdolGroup) AdminGroupDTO {
 		Status:      group.Status,
 		Sort:        group.Sort,
 	}
+}
+
+func isMySQLDuplicate(err error) bool {
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return true
+	}
+	var mysqlErr *mysql.MySQLError
+	return errors.As(err, &mysqlErr) && mysqlErr.Number == 1062
 }

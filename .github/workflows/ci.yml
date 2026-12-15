@@ -86,5 +86,6 @@ jobs:
         run: |
           sh -n deploy/backup.sh
           sh -n deploy/restore-check.sh
+          docker compose --env-file deploy/.env.prod.example -f deploy/docker-compose.prod.yml config -q
           ruby -e "require 'yaml'; Dir['deploy/*.{yml,yaml}'].each { |file| YAML.load_file(file) }"
           git diff --check

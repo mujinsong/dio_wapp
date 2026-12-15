@@ -367,7 +367,7 @@ Page({
         success: res => {
           if (this._unloaded) return
           wx.setClipboardData({
-            data: String((res && res.data) || ''),
+            data: String((res && res.data) || '').replace(/^\uFEFF/, ''),
             success: () => {
               wx.showToast({ title: '已复制 CSV 内容，可粘贴到表格查看', icon: 'none' })
             },
@@ -452,7 +452,7 @@ Page({
   showError(err, fallback) {
     const messages = {
       admin_forbidden: '没有该事务所的管理员权限',
-      invalid_date_range: '日期范围应为 1 至 90 天',
+      invalid_date_range: '日期范围无效：需为 1 至 90 天且不晚于今天',
       export_too_large: '数据超过 5000 条，请缩短日期范围'
     }
     const message = messages[err && err.code] || (err && (err.message || err.errMsg)) || fallback

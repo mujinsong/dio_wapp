@@ -483,11 +483,147 @@ test('request.js: uses production network error copy and translates added backen
 
   mode = 'error'
   f.wx.request = opts => opts.success({ statusCode: 409, data: { error: { code: respCode, message: 'raw english' } } })
-  for (const code of ['exchange_result_incomplete', 'export_too_large', 'invalid_keyword', 'order_goods_missing']) {
+  for (const code of ['exchange_result_incomplete', 'export_too_large', 'invalid_keyword', 'order_goods_missing', 'resource_conflict', 'database_busy']) {
     respCode = code
     await assert.rejects(req.get('/x'), err => {
       assert.notEqual(err.message, 'raw english')
       return true
     })
   }
+})
+
+test('admin-report: shows error and resets loading on empty admin_agencies, and resets loading on session_changed', async () => {
+  const f = createFixture()
+  const emptyPage = f.loadPage('admin-report', {
+    '../../utils/auth': { me: () => Promise.resolve({ admin_agencies: [] }) },
+    '../../utils/adminReport': { overview: () => Promise.resolve({}) }
+  })
+  await emptyPage.loadAdmin()
+  assert.equal(emptyPage.data.loading, false)
+  assert.match(emptyPage.data.error, /管理员权限/)
+  assert.equal(f.toasts.length, 1)
+
+  f.toasts.length = 0
+  const changedPage = f.loadPage('admin-report', {
+    '../../utils/auth': { me: () => Promise.reject(Object.assign(new Error('changed'), { code: 'session_changed' })) },
+    '../../utils/adminReport': { overview: () => Promise.resolve({}) }
+  })
+  await changedPage.loadAdmin()
+  assert.equal(changedPage.data.loading, false)
+  assert.equal(f.toasts.length, 0)
+})
+
+test('staff-goods: onReachBottom only fetches requests on requests tab and formats stock delta', async () => {
+  const f = createFixture()
+  const calls = []
+  const schedule = f.loadUtil('schedule')
+  const page = f.loadPage('staff-goods', {
+    '../../utils/auth': {
+      me: () => Promise.resolve({
+        id: 2,
+        staff_groups: [{ agency_id: 1, agency_name: 'A', group_id: 5, group_name: '星团', member_role: 'team_leader' }]
+      })
+    },
+    '../../utils/staffGoods': {
+      listGoods: async () => [],
+      listTeamRequests: async (...args) => {
+        calls.push(args)
+        return {
+          items: [{
+            id: 91,
+            action: 'update',
+            name: '周边',
+            price_points: 100,
+            base_stock: 10,
+            stock: 15,
+            purchase_limit_per_user: 0,
+            purchase_limit_hours: 0,
+            target_status: 'on_sale',
+            request_status: 'pending',
+            group_name: '星团',
+            submitted_by: 9
+          }],
+          counts: { pending: 1, approved: 0, rejected: 0, all: 1 },
+          next_cursor: 5,
+          has_more: true
+        }
+      },
+      listRequests: async () => ({ items: [] })
+    },
+    '../../utils/operationRequest': { resolve() {}, clear() {}, shouldDiscardOperationError: () => false },
+    '../../utils/schedule': schedule
+  })
+
+  await page.loadIdentity()
+  assert.match(page.data.requests[0].detail_summary, /库存 10→15（按差额调整）/)
+  assert.equal(calls.length, 1)
+
+  page.setData({ activeSection: 'goods' })
+  page.onReachBottom()
+  assert.equal(calls.length, 1)
+
+  page.setData({ activeSection: 'requests' })
+  page.onReachBottom()
+  assert.equal(calls.length, 2)
+})
+
+test('admin-goods: approval cards format stock delta when base_stock is present', async () => {
+  const f = createFixture()
+  const schedule = f.loadUtil('schedule')
+  const page = f.loadPage('admin-goods', {
+    '../../utils/auth': { me: () => Promise.resolve({ admin_agencies: [{ agency_id: 1, agency_name: 'A' }] }) },
+    '../../utils/adminGoods': {
+      listGroups: async () => [{ id: 3, name: 'G', status: 'normal' }],
+      listGoods: async () => [],
+      listGoodsRequests: async () => ({
+        items: [{
+          id: 12,
+          action: 'update',
+          name: '周边',
+          price_points: 50,
+          base_stock: 20,
+          stock: 30,
+          target_status: 'on_sale',
+          request_status: 'pending',
+          group_name: 'G',
+          submitted_by: 5
+        }],
+        counts: { pending: 1, approved: 0, rejected: 0, all: 1 },
+        next_cursor: 0,
+        has_more: false
+      })
+    },
+    '../../utils/operationRequest': { resolve() {}, clear() {}, shouldDiscardOperationError: () => false },
+    '../../utils/schedule': schedule
+  })
+  await page.loadAdmin()
+  assert.equal(page.data.approvalRequests[0].price_text, '50 PTS · 库存 20→30（按差额）')
+})
+
+test('admin-operations: copyCSVFallback strips leading UTF-8 BOM and sitemap restricts internal pages', () => {
+  const copied = []
+  const f = createFixture({
+    getFileSystemManager: () => ({
+      readFile: opts => opts.success({ data: '\uFEFF销售单号,积分\nS1,50' })
+    }),
+    setClipboardData: opts => {
+      copied.push(opts.data)
+      if (opts.success) opts.success()
+    }
+  })
+  const page = f.loadPage('admin-operations', {
+    '../../utils/auth': {},
+    '../../utils/adminGoods': {},
+    '../../utils/adminOperations': {}
+  })
+  page.copyCSVFallback('/tmp/export.csv')
+  assert.deepEqual(copied, ['销售单号,积分\nS1,50'])
+
+  const sitemap = JSON.parse(fs.readFileSync(path.join(miniprogramDir, 'sitemap.json'), 'utf8'))
+  assert.ok(Array.isArray(sitemap.rules) && sitemap.rules.length === 4)
+  assert.deepEqual(
+    sitemap.rules.slice(0, 3).map(r => r.page),
+    ['pages/index/index', 'pages/shop/shop', 'pages/goods-detail/goods-detail']
+  )
+  assert.deepEqual(sitemap.rules[3], { action: 'disallow', page: '*' })
 })

@@ -149,3 +149,53 @@ func TestMaintenanceCleanupRetainsIdempotencyKeys(t *testing.T) {
 		t.Fatalf("compacted records processed again: %+v %v", second, err)
 	}
 }
+
+func TestMaintenanceCleanupLoopsMultipleBatches(t *testing.T) {
+	db := newCatalogDBForTest(t)
+	now := time.Now()
+	for i := 0; i < 5; i++ {
+		if err := db.Create(&model.IdentityQRToken{
+			TokenHash: "expired_batch_token_" + string(rune('a'+i)),
+			UserID:    1,
+			ExpiresAt: now.Add(-time.Duration(i+1) * time.Minute),
+		}).Error; err != nil {
+			t.Fatalf("create expired token %d: %v", i, err)
+		}
+		if err := db.Create(&model.IdempotencyRecord{
+			ActorID:      1,
+			Operation:    "test",
+			RequestID:    "expired_batch_req_" + string(rune('a'+i)),
+			RequestHash:  "hash",
+			ResponseJSON: "{}",
+			CreatedAt:    now.Add(-8*24*time.Hour - time.Duration(i)*time.Minute),
+		}).Error; err != nil {
+			t.Fatalf("create old request %d: %v", i, err)
+		}
+	}
+	// Keep one active token and one recent idempotency record untouched.
+	if err := db.Create(&model.IdentityQRToken{TokenHash: "active_batch_token", UserID: 1, ExpiresAt: now.Add(time.Hour)}).Error; err != nil {
+		t.Fatalf("create active token: %v", err)
+	}
+	if err := db.Create(&model.IdempotencyRecord{ActorID: 1, Operation: "test", RequestID: "recent_batch_req", RequestHash: "hash", ResponseJSON: "{}", CreatedAt: now.Add(-time.Hour)}).Error; err != nil {
+		t.Fatalf("create recent request: %v", err)
+	}
+
+	result, err := NewMaintenanceService(db).CleanupExpiredData(context.Background(), now, 7*24*time.Hour, 2)
+	if err != nil {
+		t.Fatalf("batched cleanup failed: %v", err)
+	}
+	if result.IdentityTokensDeleted != 5 || result.IdempotencyCompacted != 5 {
+		t.Fatalf("expected 5 deleted tokens and 5 compacted records across batches, got %+v", result)
+	}
+
+	var tokenCount, uncompactedCount int64
+	if err := db.Model(&model.IdentityQRToken{}).Count(&tokenCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.IdempotencyRecord{}).Where("compacted = ?", false).Count(&uncompactedCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if tokenCount != 1 || uncompactedCount != 1 {
+		t.Fatalf("unexpected remaining records: tokens=%d uncompacted=%d", tokenCount, uncompactedCount)
+	}
+}

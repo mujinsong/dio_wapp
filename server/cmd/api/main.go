@@ -29,6 +29,20 @@ func main() {
 		cfg.MaintenanceScan = time.Hour
 	}
 
+	migDB, err := db.OpenForMigration(cfg.MySQLDSN)
+	if err != nil {
+		log.Fatalf("open migration database: %v", err)
+	}
+	migCtx, cancelMig := context.WithTimeout(context.Background(), 3*time.Minute)
+	migErr := migration.Run(migCtx, migDB)
+	cancelMig()
+	if sqlMigDB, closeErr := migDB.DB(); closeErr == nil {
+		_ = sqlMigDB.Close()
+	}
+	if migErr != nil {
+		log.Fatalf("database migration: %v", migErr)
+	}
+
 	gormDB, err := db.Open(cfg.MySQLDSN)
 	if err != nil {
 		log.Fatalf("open database: %v", err)
@@ -39,9 +53,6 @@ func main() {
 
 	startupCtx, cancelStartup := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancelStartup()
-	if err := migration.Run(startupCtx, gormDB); err != nil {
-		log.Fatalf("database migration: %v", err)
-	}
 	agency, err := service.EnsureSingleAgency(startupCtx, gormDB, cfg.DefaultAgencyName)
 	if err != nil {
 		log.Fatalf("ensure single agency: %v", err)

@@ -32,6 +32,7 @@ type StaffGoodsRequestInput struct {
 	ImageURL             string     `json:"image_url"`
 	PricePoints          int64      `json:"price_points"`
 	Stock                int64      `json:"stock"`
+	BaseStock            *int64     `json:"base_stock"`
 	PurchaseLimitPerUser int64      `json:"purchase_limit_per_user"`
 	PurchaseLimitHours   int64      `json:"purchase_limit_hours"`
 	SaleStartsAt         *time.Time `json:"sale_starts_at"`
@@ -51,6 +52,7 @@ type GoodsChangeRequestDTO struct {
 	ImageURL             string     `json:"image_url"`
 	PricePoints          int64      `json:"price_points"`
 	Stock                int64      `json:"stock"`
+	BaseStock            *int64     `json:"base_stock"`
 	PurchaseLimitPerUser int64      `json:"purchase_limit_per_user"`
 	PurchaseLimitHours   int64      `json:"purchase_limit_hours"`
 	SaleStartsAt         *time.Time `json:"sale_starts_at"`
@@ -183,10 +185,12 @@ func (s *GoodsApprovalService) Submit(ctx context.Context, staffID uint64, input
 			return GoodsChangeRequestDTO{}, xerr.New(403, "staff_goods_forbidden", "staff cannot manage this goods")
 		}
 		request.GoodsID = goods.ID
-		request.BaseGoodsHash = goodsSnapshotHash(goods)
+		request.BaseGoodsHash = goodsSnapshotHashWithoutStock(goods)
 		conflictKey := fmt.Sprintf("goods:%d", goods.ID)
 		request.ConflictKey = &conflictKey
 		if input.Action == model.GoodsChangeActionUpdate {
+			baseStock := goods.Stock
+			request.BaseStock = &baseStock
 			copyInputToRequest(&request, input)
 			if err := validateRequestedGoods(request); err != nil {
 				return GoodsChangeRequestDTO{}, err
@@ -453,11 +457,23 @@ func (s *GoodsApprovalService) applyRequest(tx *gorm.DB, request *model.GoodsCha
 	if request.Action == model.GoodsChangeActionDelete {
 		return tx.Model(&goods).Update("status", model.GoodsStatusDeleted).Error
 	}
-	if goodsSnapshotHash(goods) != request.BaseGoodsHash {
-		return xerr.New(409, "goods_changed", "goods changed after request was submitted")
-	}
 	if request.Action != model.GoodsChangeActionUpdate {
 		return xerr.New(400, "invalid_action", "goods request action is invalid")
+	}
+	targetStock := request.Stock
+	if request.BaseStock != nil {
+		if goodsSnapshotHashWithoutStock(goods) != request.BaseGoodsHash {
+			return xerr.New(409, "goods_changed", "goods changed after request was submitted")
+		}
+		targetStock = goods.Stock + (request.Stock - *request.BaseStock)
+		if targetStock < 0 {
+			targetStock = 0
+		}
+		if targetStock > MaxGoodsStock {
+			return xerr.New(409, "goods_stock_limit", "goods stock would exceed maximum allowed limit")
+		}
+	} else if goodsSnapshotHash(goods) != request.BaseGoodsHash {
+		return xerr.New(409, "goods_changed", "goods changed after request was submitted")
 	}
 	if err := s.ensureGroupAvailable(tx, request.GroupID); err != nil {
 		return err
@@ -470,7 +486,7 @@ func (s *GoodsApprovalService) applyRequest(tx *gorm.DB, request *model.GoodsCha
 		"description":               request.Description,
 		"image_url":                 request.ImageURL,
 		"price_points":              request.PricePoints,
-		"stock":                     request.Stock,
+		"stock":                     targetStock,
 		"purchase_limit_per_user":   request.PurchaseLimitPerUser,
 		"purchase_limit_hours":      request.PurchaseLimitHours,
 		"purchase_limit_started_at": limitStartedAt,
@@ -480,7 +496,7 @@ func (s *GoodsApprovalService) applyRequest(tx *gorm.DB, request *model.GoodsCha
 	}).Error; err != nil {
 		return err
 	}
-	return recordStockMovement(tx, goods, beforeStock, request.Stock, model.StockMovementGoodsApproval, operatorID, request.ID, "商品申请调整库存")
+	return recordStockMovement(tx, goods, beforeStock, targetStock, model.StockMovementGoodsApproval, operatorID, request.ID, "商品申请调整库存")
 }
 
 func (s *GoodsApprovalService) ensureGroupAvailable(db *gorm.DB, groupID uint64) error {
@@ -582,7 +598,7 @@ func (s *GoodsApprovalService) listRequests(ctx context.Context, cursor uint64, 
 	var rows []GoodsChangeRequestDTO
 	query := s.db.WithContext(ctx).
 		Table("goods_change_requests AS requests").
-		Select("requests.id, requests.group_id, idol_groups.name AS group_name, requests.goods_id, requests.action, requests.name, requests.description, requests.image_url, requests.price_points, requests.stock, requests.purchase_limit_per_user, requests.purchase_limit_hours, requests.sale_starts_at, requests.target_status, requests.sort, requests.request_status, requests.submitted_by, COALESCE(NULLIF(submitter_staff.display_name, ''), NULLIF(submitter.nickname, ''), '工作人员') AS submitter_name, requests.reviewed_by, COALESCE(NULLIF(reviewer_staff.display_name, ''), NULLIF(reviewer.nickname, ''), CASE WHEN requests.reviewed_by = 0 THEN '' ELSE '审核人' END) AS reviewer_name, requests.review_remark, requests.reviewed_at, requests.created_at").
+		Select("requests.id, requests.group_id, idol_groups.name AS group_name, requests.goods_id, requests.action, requests.name, requests.description, requests.image_url, requests.price_points, requests.stock, requests.base_stock, requests.purchase_limit_per_user, requests.purchase_limit_hours, requests.sale_starts_at, requests.target_status, requests.sort, requests.request_status, requests.submitted_by, COALESCE(NULLIF(submitter_staff.display_name, ''), NULLIF(submitter.nickname, ''), '工作人员') AS submitter_name, requests.reviewed_by, COALESCE(NULLIF(reviewer_staff.display_name, ''), NULLIF(reviewer.nickname, ''), CASE WHEN requests.reviewed_by = 0 THEN '' ELSE '审核人' END) AS reviewer_name, requests.review_remark, requests.reviewed_at, requests.created_at").
 		Joins("JOIN idol_groups ON idol_groups.id = requests.group_id AND idol_groups.agency_id = requests.agency_id").
 		Joins("LEFT JOIN users AS submitter ON submitter.id = requests.submitted_by").
 		Joins("LEFT JOIN staff_members AS submitter_staff ON submitter_staff.user_id = requests.submitted_by AND submitter_staff.agency_id = requests.agency_id AND submitter_staff.group_id = requests.group_id").
@@ -667,6 +683,7 @@ func (s *GoodsApprovalService) toRequestDTO(ctx context.Context, request model.G
 		ImageURL:             request.ImageURL,
 		PricePoints:          request.PricePoints,
 		Stock:                request.Stock,
+		BaseStock:            request.BaseStock,
 		PurchaseLimitPerUser: request.PurchaseLimitPerUser,
 		PurchaseLimitHours:   request.PurchaseLimitHours,
 		SaleStartsAt:         request.SaleStartsAt,
@@ -769,6 +786,14 @@ func validGoodsImageURL(raw string) bool {
 }
 
 func goodsSnapshotHash(goods model.Goods) string {
+	return goodsSnapshotHashWithStock(goods, true)
+}
+
+func goodsSnapshotHashWithoutStock(goods model.Goods) string {
+	return goodsSnapshotHashWithStock(goods, false)
+}
+
+func goodsSnapshotHashWithStock(goods model.Goods, includeStock bool) string {
 	startedAt := ""
 	if goods.PurchaseLimitStartedAt != nil {
 		startedAt = goods.PurchaseLimitStartedAt.UTC().Format(time.RFC3339Nano)
@@ -777,13 +802,19 @@ func goodsSnapshotHash(goods model.Goods) string {
 	if goods.SaleStartsAt != nil {
 		saleStartsAt = goods.SaleStartsAt.UTC().Format(time.RFC3339Nano)
 	}
-	return idempotencyHash(
+	parts := []string{
 		strconv.FormatUint(goods.AgencyID, 10), strconv.FormatUint(goods.GroupID, 10),
 		goods.Name, goods.Description, goods.ImageURL,
-		strconv.FormatInt(goods.PricePoints, 10), strconv.FormatInt(goods.Stock, 10),
+		strconv.FormatInt(goods.PricePoints, 10),
+	}
+	if includeStock {
+		parts = append(parts, strconv.FormatInt(goods.Stock, 10))
+	}
+	parts = append(parts,
 		strconv.FormatInt(goods.PurchaseLimitPerUser, 10), strconv.FormatInt(goods.PurchaseLimitHours, 10),
 		startedAt, saleStartsAt, goods.Status, strconv.Itoa(goods.Sort),
 	)
+	return idempotencyHash(parts...)
 }
 
 func goodsInputRequestHash(input StaffGoodsRequestInput) string {

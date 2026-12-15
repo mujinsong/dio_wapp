@@ -13,7 +13,16 @@ import (
 )
 
 func Open(dsn string) (*gorm.DB, error) {
-	dsn = normalizeMySQLDSN(dsn)
+	return openWithDSN(normalizeMySQLDSN(dsn), 30, 10)
+}
+
+// OpenForMigration opens a small dedicated MySQL pool with extended read/write
+// timeouts so schema migrations do not abort on 10s runtime query timeouts.
+func OpenForMigration(dsn string) (*gorm.DB, error) {
+	return openWithDSN(normalizeMigrationMySQLDSN(dsn), 2, 2)
+}
+
+func openWithDSN(dsn string, maxOpen int, maxIdle int) (*gorm.DB, error) {
 	gormLogger := logger.New(
 		log.New(os.Stdout, "\r\n", log.LstdFlags),
 		logger.Config{
@@ -31,14 +40,36 @@ func Open(dsn string) (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	sqlDB.SetMaxOpenConns(30)
-	sqlDB.SetMaxIdleConns(10)
+	sqlDB.SetMaxOpenConns(maxOpen)
+	sqlDB.SetMaxIdleConns(maxIdle)
 	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
 	sqlDB.SetConnMaxLifetime(30 * time.Minute)
 	return database, nil
 }
 
 func normalizeMySQLDSN(dsn string) string {
+	return normalizeDSN(dsn, func(params url.Values) {
+		setDefaultDSNParam(params, "parseTime", "True")
+		setDefaultDSNParam(params, "loc", "Local")
+		setDefaultDSNParam(params, "timeout", "5s")
+		setDefaultDSNParam(params, "readTimeout", "10s")
+		setDefaultDSNParam(params, "writeTimeout", "10s")
+		setDefaultDSNParam(params, "innodb_lock_wait_timeout", "8")
+	})
+}
+
+func normalizeMigrationMySQLDSN(dsn string) string {
+	return normalizeDSN(dsn, func(params url.Values) {
+		setDefaultDSNParam(params, "parseTime", "True")
+		setDefaultDSNParam(params, "loc", "Local")
+		setDefaultDSNParam(params, "timeout", "5s")
+		params.Set("readTimeout", "10m")
+		params.Set("writeTimeout", "10m")
+		setDefaultDSNParam(params, "innodb_lock_wait_timeout", "8")
+	})
+}
+
+func normalizeDSN(dsn string, adjust func(url.Values)) string {
 	lastSlash := strings.LastIndex(dsn, "/")
 	if lastSlash < 0 {
 		return dsn
@@ -54,11 +85,7 @@ func normalizeMySQLDSN(dsn string) string {
 	if err != nil {
 		return dsn
 	}
-	setDefaultDSNParam(params, "parseTime", "True")
-	setDefaultDSNParam(params, "loc", "Local")
-	setDefaultDSNParam(params, "timeout", "5s")
-	setDefaultDSNParam(params, "readTimeout", "10s")
-	setDefaultDSNParam(params, "writeTimeout", "10s")
+	adjust(params)
 	return base + "?" + params.Encode()
 }
 

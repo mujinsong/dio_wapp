@@ -94,20 +94,34 @@ func (s *PointsService) SubmitStaffGrant(ctx context.Context, operatorID uint64,
 			return err
 		}
 
-		var qrToken model.IdentityQRToken
-		qrErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("token_hash = ?", tokenHash(identityToken)).First(&qrToken).Error
+		// Lock target/operator user rows before the QR token row to match CreateIdentityQRCode's user -> token order.
+		var qrPeek model.IdentityQRToken
+		qrErr := tx.Where("token_hash = ?", tokenHash(identityToken)).First(&qrPeek).Error
 		if qrErr != nil && !errors.Is(qrErr, gorm.ErrRecordNotFound) {
 			return qrErr
 		}
 
 		targetUserID := uint64(0)
-		if qrErr == nil && qrToken.UserID != operatorID {
-			targetUserID = qrToken.UserID
+		if qrErr == nil && qrPeek.UserID != operatorID {
+			targetUserID = qrPeek.UserID
 		}
 		lockedUsers, err := lockUsersOrderedTx(tx, []uint64{operatorID}, targetUserID)
 		if err != nil {
 			return err
+		}
+
+		var qrToken model.IdentityQRToken
+		if qrErr == nil {
+			lockErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("token_hash = ?", tokenHash(identityToken)).First(&qrToken).Error
+			if lockErr != nil {
+				if !errors.Is(lockErr, gorm.ErrRecordNotFound) {
+					return lockErr
+				}
+				qrErr = gorm.ErrRecordNotFound
+			} else if qrToken.UserID != qrPeek.UserID {
+				qrErr = gorm.ErrRecordNotFound
+			}
 		}
 
 		operatorUser, hasOperator := lockedUsers[operatorID]
@@ -115,7 +129,7 @@ func (s *PointsService) SubmitStaffGrant(ctx context.Context, operatorID uint64,
 		if err != nil {
 			return err
 		}
-		now := time.Now()
+		now := time.Now().Truncate(time.Millisecond)
 		if err := reserveStaffDailyGrant(tx, operatorID, input.Points, now); err != nil {
 			return err
 		}

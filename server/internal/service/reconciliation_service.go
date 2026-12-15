@@ -59,7 +59,7 @@ func (s *AdminReportService) Reconcile(ctx context.Context, operatorID, agencyID
 			query = query.Where("agency_id = ?", agencyID)
 		}
 		var ids []uint64
-		if err := query.Order("id ASC").Limit(limit + 1).Pluck("id", &ids).Error; err != nil {
+		if err := query.Order("id ASC").Limit(limit+1).Pluck("id", &ids).Error; err != nil {
 			return err
 		}
 		result.HasMore = len(ids) > limit

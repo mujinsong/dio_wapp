@@ -166,7 +166,22 @@ Page({
         const agencyIndex = preservedIndex >= 0 ? preservedIndex : 0
         const agency = agencies[agencyIndex]
         if (!agency) {
-          this.clearSensitiveData()
+          this._reportVersion = (this._reportVersion || 0) + 1
+          this._reconciliationVersion = (this._reconciliationVersion || 0) + 1
+          this._reconciliationSession = null
+          this.setData({
+            agencies: [],
+            agencyIndex: 0,
+            agencyId: 0,
+            agencyName: '',
+            report: null,
+            metrics: {},
+            staffStats: [],
+            movements: [],
+            reconciliation: null,
+            reconciliationError: '',
+            reconciling: false
+          })
           throw new Error('当前账号没有管理员权限')
         }
         const agencyChanged = Boolean(previousAgencyId && agency.agency_id !== previousAgencyId)
@@ -191,8 +206,9 @@ Page({
         return this.loadReport()
       })
       .catch(err => {
-        if (!current() || (err && err.code === 'session_changed')) return
+        if (!current()) return
         this.setData({ loading: false })
+        if (err && err.code === 'session_changed') return
         this.showError(err, '经营数据加载失败')
       })
   },
@@ -291,7 +307,7 @@ Page({
     if (err && ['admin_forbidden', 'invalid_token', 'missing_token', 'user_disabled'].includes(err.code)) this.clearSensitiveData()
     const messages = {
       admin_forbidden: '没有该事务所的管理员权限',
-      invalid_date_range: '日期范围应为 1 至 90 天'
+      invalid_date_range: '日期范围无效：需为 1 至 90 天且不晚于今天'
     }
     const message = messages[err && err.code] || (err && err.message) || fallback
     this.setData({ error: message })

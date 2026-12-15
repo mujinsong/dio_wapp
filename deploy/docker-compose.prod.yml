@@ -39,36 +39,11 @@ services:
       DEFAULT_AGENCY_NAME: ${DEFAULT_AGENCY_NAME:-默认事务所}
     ports:
       - "127.0.0.1:8888:8888"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
-      mysql:
-        condition: service_healthy
       redis:
         condition: service_healthy
-    logging:
-      driver: json-file
-      options:
-        max-size: "20m"
-        max-file: "5"
-
-  mysql:
-    image: mysql:8.4
-    restart: unless-stopped
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: dio_wapp
-      MYSQL_USER: dio_app
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD}
-      TZ: Asia/Shanghai
-    volumes:
-      - dio_wapp_mysql:/var/lib/mysql
-    command:
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_0900_ai_ci
-    healthcheck:
-      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
     logging:
       driver: json-file
       options:
@@ -96,5 +71,4 @@ services:
         max-file: "5"
 
 volumes:
-  dio_wapp_mysql:
   dio_wapp_redis:

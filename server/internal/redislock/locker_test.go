@@ -2,7 +2,9 @@ package redislock
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"os"
 	"testing"
 	"time"
@@ -57,4 +59,49 @@ func TestLockerAllowRateAndAcquireWithRedis(t *testing.T) {
 		t.Fatalf("reacquire after release: acquired=%v err=%v", reacquired, err)
 	}
 	_ = release2(ctx)
+}
+
+func TestLockerCircuitBreakerFastFailsWhenRedisUnavailable(t *testing.T) {
+	addr := "127.0.0.1:1"
+	if ln, err := net.Listen("tcp", "127.0.0.1:0"); err == nil {
+		addr = ln.Addr().String()
+		_ = ln.Close()
+	}
+	locker := New(addr, "", 0)
+	defer locker.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	// Pre-canceled caller context must not poison the Redis circuit breaker.
+	canceledCtx, cancelNow := context.WithCancel(context.Background())
+	cancelNow()
+	if _, err := locker.AllowRate(canceledCtx, "rate:cb", 10, time.Minute); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled on canceled ctx, got %v", err)
+	}
+
+	// First live failure opens the 5s circuit breaker.
+	if _, err := locker.AllowRate(ctx, "rate:cb", 10, time.Minute); err == nil {
+		t.Fatal("expected initial call to closed port to fail")
+	}
+
+	start := time.Now()
+	_, err := locker.AllowRate(ctx, "rate:cb", 10, time.Minute)
+	elapsed := time.Since(start)
+	if !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("expected ErrUnavailable from open breaker on AllowRate, got %v", err)
+	}
+	if elapsed >= 50*time.Millisecond {
+		t.Fatalf("expected fast-fail <50ms from AllowRate, took %v", elapsed)
+	}
+
+	start = time.Now()
+	_, _, err = locker.Acquire(ctx, "lock:cb", time.Second, 200*time.Millisecond)
+	elapsed = time.Since(start)
+	if !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("expected ErrUnavailable from open breaker on Acquire, got %v", err)
+	}
+	if elapsed >= 50*time.Millisecond {
+		t.Fatalf("expected fast-fail <50ms from Acquire, took %v", elapsed)
+	}
 }

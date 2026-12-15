@@ -255,6 +255,7 @@ type GoodsChangeRequest struct {
 	ImageURL             string     `gorm:"size:512" json:"image_url"`
 	PricePoints          int64      `gorm:"not null;default:0" json:"price_points"`
 	Stock                int64      `gorm:"not null;default:0" json:"stock"`
+	BaseStock            *int64     `json:"base_stock"`
 	PurchaseLimitPerUser int64      `gorm:"not null;default:0" json:"purchase_limit_per_user"`
 	PurchaseLimitHours   int64      `gorm:"not null;default:0" json:"purchase_limit_hours"`
 	SaleStartsAt         *time.Time `gorm:"index" json:"sale_starts_at"`

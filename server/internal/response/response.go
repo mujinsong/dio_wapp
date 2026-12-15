@@ -7,6 +7,7 @@ import (
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/protocol/consts"
+	"github.com/go-sql-driver/mysql"
 )
 
 func Error(c *app.RequestContext, status int, code string, message string) {
@@ -35,6 +36,17 @@ func FromError(c *app.RequestContext, err error) {
 	if errors.As(err, &appErr) {
 		Error(c, appErr.Status, appErr.Code, appErr.Message)
 		return
+	}
+	var mysqlErr *mysql.MySQLError
+	if errors.As(err, &mysqlErr) {
+		switch mysqlErr.Number {
+		case 1062:
+			Error(c, consts.StatusConflict, "resource_conflict", "resource already exists or conflicts")
+			return
+		case 1205, 1213:
+			Error(c, consts.StatusServiceUnavailable, "database_busy", "database is busy, please retry")
+			return
+		}
 	}
 
 	Error(c, consts.StatusInternalServerError, "internal_error", "internal server error")

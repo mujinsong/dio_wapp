@@ -206,6 +206,68 @@ func TestTeamLeaderConfigurationWinsWhenOpenIDIsInBothSets(t *testing.T) {
 	}
 }
 
+func TestConfiguredStaffLoginDoesNotReenableDisabledDefaultGroup(t *testing.T) {
+	staffOpenIDs := map[string]struct{}{"configured_staff_a": {}, "configured_staff_b": {}}
+	svc, db := newAuthServiceForTestWithStaff(t, staffOpenIDs)
+
+	if _, err := svc.Login(context.Background(), "mock:configured_staff_a"); err != nil {
+		t.Fatalf("first login: %v", err)
+	}
+	if err := db.Model(&model.IdolGroup{}).
+		Where("name = ?", defaultShopGroupName).
+		Update("status", model.MemberStatusDisabled).Error; err != nil {
+		t.Fatalf("disable default group: %v", err)
+	}
+
+	if _, err := svc.Login(context.Background(), "mock:configured_staff_a"); err != nil {
+		t.Fatalf("existing staff relogin: %v", err)
+	}
+	if _, err := svc.Login(context.Background(), "mock:configured_staff_b"); err != nil {
+		t.Fatalf("new configured staff login: %v", err)
+	}
+
+	var groups []model.IdolGroup
+	if err := db.Order("id ASC").Find(&groups).Error; err != nil {
+		t.Fatalf("list groups: %v", err)
+	}
+	if len(groups) != 1 || groups[0].Status != model.MemberStatusDisabled {
+		t.Fatalf("expected disabled default group to stay disabled without recreation, got %+v", groups)
+	}
+}
+
+func TestConfiguredStaffLoginDoesNotRecreateRenamedDefaultGroup(t *testing.T) {
+	staffOpenIDs := map[string]struct{}{"configured_staff": {}}
+	svc, db := newAuthServiceForTestWithStaff(t, staffOpenIDs)
+
+	agency := model.Agency{Name: "测试事务所", Status: model.MemberStatusNormal}
+	if err := db.Create(&agency).Error; err != nil {
+		t.Fatalf("create agency: %v", err)
+	}
+	renamed := model.IdolGroup{AgencyID: agency.ID, Name: "星光一团", Status: model.MemberStatusNormal}
+	other := model.IdolGroup{AgencyID: agency.ID, Name: "星光二团", Status: model.MemberStatusNormal}
+	if err := db.Create(&renamed).Error; err != nil {
+		t.Fatalf("create renamed group: %v", err)
+	}
+	if err := db.Create(&other).Error; err != nil {
+		t.Fatalf("create other group: %v", err)
+	}
+
+	res, err := svc.Login(context.Background(), "mock:configured_staff")
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	if !hasRole(res.User.Roles, "staff") || len(res.User.StaffGroups) != 1 || res.User.StaffGroups[0].GroupID != renamed.ID {
+		t.Fatalf("expected staff to attach to existing renamed group, got %+v", res.User)
+	}
+	var defaultCount int64
+	if err := db.Model(&model.IdolGroup{}).Where("name = ?", defaultShopGroupName).Count(&defaultCount).Error; err != nil {
+		t.Fatalf("count default groups: %v", err)
+	}
+	if defaultCount != 0 {
+		t.Fatalf("expected no %q to be created, got %d", defaultShopGroupName, defaultCount)
+	}
+}
+
 func newAuthServiceForTest(t *testing.T, adminOpenIDs map[string]struct{}) (*AuthService, *gorm.DB) {
 	return newAuthServiceForTestWithStaffAndAdmin(t, adminOpenIDs, nil)
 }

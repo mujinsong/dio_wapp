@@ -102,7 +102,7 @@ const ERROR_MESSAGES = {
   points_too_large: '单次积分数量超出系统上限',
   invalid_points: '积分数值不正确',
   invalid_date: '日期格式或范围无效',
-  invalid_date_range: '日期范围应为 1 至 90 天',
+  invalid_date_range: '日期范围无效：需为 1 至 90 天且不晚于今天',
   invalid_keyword: '搜索关键词格式有误或过长',
   invalid_reason: '请填写 2 至 512 字的原因说明',
   invalid_goods: '商品参数无效',
@@ -127,7 +127,9 @@ const ERROR_MESSAGES = {
   invalid_staff_role: '成员角色参数无效',
   invalid_ticket_sale: '购券面额或张数不正确',
   wechat_request_error: '微信服务请求异常，请稍后重试',
-  wechat_response_too_large: '微信服务响应异常，请稍后重试'
+  wechat_response_too_large: '微信服务响应异常，请稍后重试',
+  resource_conflict: '数据已被他人修改或已存在，请刷新后重试',
+  database_busy: '系统繁忙，请稍后重试'
 }
 
 function translateError(payload) {

@@ -77,8 +77,11 @@ func TestRunAppliesInitialSchemaOnce(t *testing.T) {
 	if err := database.Find(&records).Error; err != nil {
 		t.Fatalf("list migration records: %v", err)
 	}
-	if len(records) != 8 || records[0].Version != 1 || records[0].Name != "initial_schema" || records[1].Version != 2 || records[1].Name != "query_indexes" || records[2].Version != 3 || records[2].Name != "backfill_agency_point_accounts" || records[3].Version != 4 || records[3].Name != "maintenance_indexes" || records[4].Version != 5 || records[4].Name != "idempotency_compaction" || records[5].Name != "exchange_recovery_reference" || records[6].Version != 7 || records[6].Name != "reconciliation_indexes" || records[7].Version != 8 || records[7].Name != "operations_report_indexes" {
+	if len(records) != 9 || records[0].Version != 1 || records[0].Name != "initial_schema" || records[1].Version != 2 || records[1].Name != "query_indexes" || records[2].Version != 3 || records[2].Name != "backfill_agency_point_accounts" || records[3].Version != 4 || records[3].Name != "maintenance_indexes" || records[4].Version != 5 || records[4].Name != "idempotency_compaction" || records[5].Name != "exchange_recovery_reference" || records[6].Version != 7 || records[6].Name != "reconciliation_indexes" || records[7].Version != 8 || records[7].Name != "operations_report_indexes" || records[8].Version != 9 || records[8].Name != "goods_request_base_stock" {
 		t.Fatalf("unexpected migration records: %+v", records)
+	}
+	if !database.Migrator().HasColumn(&model.GoodsChangeRequest{}, "base_stock") {
+		t.Fatal("expected base_stock column on goods_change_requests")
 	}
 
 	for _, check := range []struct {
@@ -309,8 +312,11 @@ func TestMySQLMigrationRunIdempotent(t *testing.T) {
 	if err := db.Model(&SchemaMigration{}).Count(&count).Error; err != nil {
 		t.Fatalf("count schema migrations: %v", err)
 	}
-	if count != 8 {
-		t.Fatalf("expected 8 applied migrations, got %d", count)
+	if count != 9 {
+		t.Fatalf("expected 9 applied migrations, got %d", count)
+	}
+	if !db.Migrator().HasColumn(&model.GoodsChangeRequest{}, "base_stock") {
+		t.Fatal("expected mysql base_stock column on goods_change_requests")
 	}
 	for _, check := range []struct {
 		model any

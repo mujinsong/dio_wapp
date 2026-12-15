@@ -79,11 +79,14 @@ function presentApprovalRequests(items) {
     } else if (schedule.isFuture(item.sale_starts_at)) {
       approvalEffectText = `批准后「${goodsName}」将在 ${schedule.format(item.sale_starts_at)} 上架。`
     }
+    const stockText = typeof item.base_stock === 'number'
+      ? `库存 ${item.base_stock}→${item.stock}（按差额）`
+      : `库存 ${item.stock}`
     return Object.assign({}, item, {
       action_text: actionText[item.action] || item.action,
       target_status_text: item.target_status === 'on_sale' ? '上架' : '下架',
       goods_name_text: goodsName,
-      price_text: item.action === 'delete' ? '删除正式商品' : `${item.price_points} PTS · 库存 ${item.stock}`,
+      price_text: item.action === 'delete' ? '删除正式商品' : `${item.price_points} PTS · ${stockText}`,
       schedule_text: item.action === 'delete'
         ? '批准后删除'
         : (item.sale_starts_at ? `定时 ${schedule.format(item.sale_starts_at)}` : '立即生效'),

@@ -103,6 +103,22 @@ func TestAdminOperationsFiltersPaginatesAndExportsSafely(t *testing.T) {
 	if !strings.Contains(csvText, "'=HYPERLINK") || !strings.Contains(csvText, "'+SUM") {
 		t.Fatalf("CSV formula values were not escaped: %s", csvText)
 	}
+	for _, expected := range []string{"售券积分", "手动发放", "微信", "现金", "已通过", "待审批", "已驳回", "未冲正"} {
+		if !strings.Contains(csvText, expected) {
+			t.Fatalf("sales CSV missing Chinese label %q: %s", expected, csvText)
+		}
+	}
+
+	ordersExported, err := service.ExportCSV(context.Background(), admin.ID, "orders", AdminOperationFilter{AgencyID: agency.ID, DateFrom: base.DateFrom, DateTo: base.DateTo, Status: "all"})
+	if err != nil {
+		t.Fatalf("export orders csv: %v", err)
+	}
+	ordersCSV := string(ordersExported.Content)
+	for _, expected := range []string{"已核销", "待核销"} {
+		if !strings.Contains(ordersCSV, expected) {
+			t.Fatalf("orders CSV missing Chinese label %q: %s", expected, ordersCSV)
+		}
+	}
 
 	wildcardPage, err := service.ListOrders(context.Background(), admin.ID, AdminOperationFilter{
 		AgencyID: agency.ID, DateFrom: base.DateFrom, DateTo: base.DateTo, Status: "all", Keyword: "%", Limit: 20,
@@ -159,5 +175,17 @@ func TestCSVCellEscapesLeadingFormulaCharacters(t *testing.T) {
 	}
 	if escaped := csvCell("normal text"); escaped != "normal text" {
 		t.Fatalf("normal CSV cell changed: %q", escaped)
+	}
+}
+
+func TestCSVLabelTranslatesKnownValuesAndPassesUnknownThrough(t *testing.T) {
+	if got := csvLabel("unknown_status", orderStatusLabels); got != "unknown_status" {
+		t.Fatalf("expected unknown label passthrough, got %q", got)
+	}
+	if got := csvLabel("=formula_status", orderStatusLabels); got != "'=formula_status" {
+		t.Fatalf("expected unknown formula-like label escaped, got %q", got)
+	}
+	if got := csvLabel(model.ExchangeOrderStatusExpired, orderStatusLabels); got != "已过期" {
+		t.Fatalf("expected expired label, got %q", got)
 	}
 }

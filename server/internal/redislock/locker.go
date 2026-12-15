@@ -4,12 +4,19 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"sync/atomic"
 	"time"
 
 	"github.com/redis/go-redis/v9"
 )
 
-const retryInterval = 25 * time.Millisecond
+const (
+	retryInterval        = 25 * time.Millisecond
+	circuitBreakerWindow = 5 * time.Second
+)
+
+var ErrUnavailable = errors.New("redis temporarily unavailable")
 
 var unlockScript = redis.NewScript(`
 if redis.call("GET", KEYS[1]) == ARGV[1] then
@@ -30,7 +37,8 @@ return 0
 `)
 
 type Locker struct {
-	client *redis.Client
+	client    *redis.Client
+	openUntil atomic.Int64
 }
 
 func New(addr string, password string, db int) *Locker {
@@ -46,7 +54,11 @@ func New(addr string, password string, db int) *Locker {
 }
 
 func (l *Locker) Ping(ctx context.Context) error {
-	return l.client.Ping(ctx).Err()
+	err := l.client.Ping(ctx).Err()
+	if err == nil {
+		l.recordSuccess()
+	}
+	return err
 }
 
 func (l *Locker) Close() error {
@@ -54,14 +66,25 @@ func (l *Locker) Close() error {
 }
 
 func (l *Locker) AllowRate(ctx context.Context, key string, limit int, window time.Duration) (bool, error) {
-	result, err := rateLimitScript.Run(ctx, l.client, []string{key}, limit, window.Milliseconds()).Int64()
-	if err != nil {
+	if l.circuitOpen() {
+		return false, ErrUnavailable
+	}
+	if err := ctx.Err(); err != nil {
 		return false, err
 	}
+	result, err := rateLimitScript.Run(ctx, l.client, []string{key}, limit, window.Milliseconds()).Int64()
+	if err != nil {
+		l.recordResult(err)
+		return false, err
+	}
+	l.recordSuccess()
 	return result == 1, nil
 }
 
 func (l *Locker) Acquire(ctx context.Context, key string, ttl time.Duration, wait time.Duration) (func(context.Context) error, bool, error) {
+	if l.circuitOpen() {
+		return nil, false, ErrUnavailable
+	}
 	token, err := lockToken()
 	if err != nil {
 		return nil, false, err
@@ -69,10 +92,18 @@ func (l *Locker) Acquire(ctx context.Context, key string, ttl time.Duration, wai
 	deadline := time.Now().Add(wait)
 
 	for {
-		acquired, err := l.client.SetNX(ctx, key, token, ttl).Result()
-		if err != nil {
+		if l.circuitOpen() {
+			return nil, false, ErrUnavailable
+		}
+		if err := ctx.Err(); err != nil {
 			return nil, false, err
 		}
+		acquired, err := l.client.SetNX(ctx, key, token, ttl).Result()
+		if err != nil {
+			l.recordResult(err)
+			return nil, false, err
+		}
+		l.recordSuccess()
 		if acquired {
 			release := func(releaseCtx context.Context) error {
 				return unlockScript.Run(releaseCtx, l.client, []string{key}, token).Err()
@@ -96,6 +127,28 @@ func (l *Locker) Acquire(ctx context.Context, key string, ttl time.Duration, wai
 		case <-timer.C:
 		}
 	}
+}
+
+func (l *Locker) circuitOpen() bool {
+	until := l.openUntil.Load()
+	return until > 0 && time.Now().UnixNano() < until
+}
+
+func (l *Locker) recordSuccess() {
+	if l.openUntil.Load() != 0 {
+		l.openUntil.Store(0)
+	}
+}
+
+func (l *Locker) recordResult(err error) {
+	if err == nil || errors.Is(err, redis.Nil) {
+		l.recordSuccess()
+		return
+	}
+	if errors.Is(err, context.Canceled) {
+		return
+	}
+	l.openUntil.Store(time.Now().Add(circuitBreakerWindow).UnixNano())
 }
 
 func lockToken() (string, error) {

@@ -66,9 +66,12 @@ function presentRequests(items, isTeamLeader, currentUserId) {
     const limitDetail = item.purchase_limit_per_user > 0 && item.purchase_limit_hours > 0
       ? `限购 ${item.purchase_limit_per_user} 件 / ${item.purchase_limit_hours} 小时`
       : '不限购'
+    const stockSummary = item.action === 'update' && typeof item.base_stock === 'number'
+      ? `库存 ${item.base_stock}→${item.stock || 0}（按差额调整）`
+      : `库存 ${item.stock || 0}`
     const detailSummary = isDelete
       ? '申请删除该商品，批准后将从商店移除'
-      : `${item.price_points || 0} 积分 · 库存 ${item.stock || 0} · ${targetStatusText} · ${limitDetail}`
+      : `${item.price_points || 0} 积分 · ${stockSummary} · ${targetStatusText} · ${limitDetail}`
     return Object.assign({}, item, {
       action_text: actionText[item.action] || item.action,
       request_status_text: statusText[item.request_status] || item.request_status,
@@ -150,7 +153,9 @@ Page({
   },
 
   onReachBottom() {
-    this.loadMoreRequests()
+    if (this.data.activeSection === 'requests') {
+      this.loadMoreRequests()
+    }
   },
 
   onUnload() {

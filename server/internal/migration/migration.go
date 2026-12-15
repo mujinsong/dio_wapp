@@ -40,6 +40,9 @@ var migrations = []migration{
 	}},
 	{version: 7, name: "reconciliation_indexes", apply: migrateReconciliationIndexes},
 	{version: 8, name: "operations_report_indexes", apply: migrateOperationsReportIndexes},
+	{version: 9, name: "goods_request_base_stock", apply: func(db *gorm.DB) error {
+		return db.AutoMigrate(&model.GoodsChangeRequest{})
+	}},
 }
 
 func Run(ctx context.Context, database *gorm.DB) (err error) {

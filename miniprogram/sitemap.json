@@ -2,6 +2,18 @@
   "rules": [
     {
       "action": "allow",
+      "page": "pages/index/index"
+    },
+    {
+      "action": "allow",
+      "page": "pages/shop/shop"
+    },
+    {
+      "action": "allow",
+      "page": "pages/goods-detail/goods-detail"
+    },
+    {
+      "action": "disallow",
       "page": "*"
     }
   ]
