@@ -1,6 +1,6 @@
 # dio_wapp
 
-地偶/现场活动场景的微信小程序与网页端积分兑换项目。
+地偶/现场活动场景的微信小程序、网页端与跨端手机 App 积分兑换项目。
 
 项目用途、角色权限、业务流程和上线验收请先阅读 [项目说明.md](./项目说明.md)。
 
@@ -9,6 +9,7 @@
 - `server/`: Go + CloudWeGo Hertz 后端
 - `miniprogram/`: 原生微信小程序
 - `web/`: 会员端独立 Web / H5 客户端（React + TypeScript + Vite）
+- `app/`: 原生跨端手机 App（Flutter，Android + iOS）
 - `docs/`: 业务和接口设计
 - `deploy/`: 生产编排、Nginx 模板与备份恢复脚本
 
@@ -163,6 +164,14 @@ GET /readyz
 
 - **双登录与双端同步**：支持用户名密码自助注册与登录（无微信用户可直接使用），也支持在登录页生成短时二维码由已有微信小程序扫码确认登录并同步同一个会员账户的积分与订单；微信登录用户在网页端个人中心也可随时绑定用户名和密码，或更新显示昵称。
 - **构建与静态部署**：在 `web/` 执行 `npm ci && npm run build`，产物生成于 `web/dist/`（默认基路径 `/dio_wapp/web/`，可通过 `VITE_BASE_PATH` 调整）。将 `web/dist/` 同步至宿主机 `/var/www/dio_wapp/web/` 并引入 `deploy/dio_wapp.nginx.inc` 后即可通过同域名 Nginx 访问，无需跨域；若跨源部署，可在 `.env.prod` 配置 `CORS_ALLOWED_ORIGINS`（本地开发模式下默认放行 `localhost:5173` 与 `127.0.0.1:5173`）。
+
+### 原生跨端手机 App（`app/`，Flutter Android + iOS）
+
+面向会员提供独立的原生 Android / iOS 应用工程，覆盖账号密码注册/登录、小程序扫码登录同步、首页积分、身份二维码、积分商店、幂等兑换与恢复、我的兑换订单与核销码、积分流水、昵称维护及密码绑定/修改（不含扫码枪工作台与管理后台）。
+
+- **API 地址配置**：默认指向生产 HTTPS API `https://mujinsong.top/dio_wapp/api/v1`，构建时可通过 `--dart-define=DIO_API_BASE_URL=https://你的域名/dio_wapp/api/v1` 覆盖，登录页右上角也可在本地切换测试环境地址。
+- **Android APK 构建与下载**：在 `app/` 执行 `flutter pub get && flutter analyze && flutter test && flutter build apk --release --dart-define=DIO_API_BASE_URL=https://mujinsong.top/dio_wapp/api/v1`；仓库已配置 GitHub Actions `verify-flutter` 任务，每次推送后会自动检查、测试并上传构建产物 `dio-points-android-apk`（`app-release.apk`）。
+- **iOS 构建说明**：`app/ios/` 已包含完整 iOS Runner 工程配置，可在 macOS 环境通过 Xcode 或 `flutter build ios` 进行签名与打包。
 
 后端业务数据库连接池默认最多打开 30 个连接、保留 10 个空闲连接、默认 `innodb_lock_wait_timeout=8`（短于 10 秒读超时），并定期轮换长连接，避免突发流量无限占用 MySQL 连接；启动迁移使用独立的短生命周期连接池与较长读写超时（10 分钟）执行。多实例部署时需按“实例数 × 30”核对数据库连接上限。
 

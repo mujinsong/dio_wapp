@@ -23,3 +23,18 @@ miniprogram/project.private.config.json
 
 # Production database backups
 deploy/backups/
+
+# Flutter / Android / iOS build outputs and local caches
+app/build/
+app/.dart_tool/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/android/.gradle/
+app/android/local.properties
+app/android/key.properties
+app/ios/Pods/
+app/ios/.symlinks/
+app/ios/Flutter/ephemeral/
+app/ios/Flutter/Generated.xcconfig
+*.jks
+*.keystore

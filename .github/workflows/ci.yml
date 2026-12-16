@@ -104,3 +104,39 @@ jobs:
           docker compose --env-file deploy/.env.prod.example -f deploy/docker-compose.prod.yml config -q
           ruby -e "require 'yaml'; Dir['deploy/*.{yml,yaml}'].each { |file| YAML.load_file(file) }"
           git diff --check
+
+  verify-flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Verify Flutter mobile app
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build apk --release --dart-define=DIO_API_BASE_URL=https://mujinsong.top/dio_wapp/api/v1
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dio-points-android-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
